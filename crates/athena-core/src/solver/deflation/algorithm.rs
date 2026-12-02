@@ -149,6 +149,11 @@ where
 /// spectrum has `n − k` values. The small-eigenvalue directions that make
 /// plain CG stall are exactly the ones the coarse phase carries — the
 /// property the deflation contract pins as its finite-termination oracle.
+///
+/// Every converged exit checks the solution entries before it reports. A
+/// `NaN` or an infinity changes the termination to
+/// [`crate::Termination::NonFinite`], and the residual fields keep the values
+/// the exit measured. Budget and breakdown exits stay unchecked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DeflatedCg<B>(core::marker::PhantomData<fn() -> B>);
 

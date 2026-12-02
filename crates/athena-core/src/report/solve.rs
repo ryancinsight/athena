@@ -12,7 +12,9 @@ pub enum Termination {
     Breakdown,
     /// CG encountered non-positive curvature, violating its SPD contract.
     NonPositiveCurvature,
-    /// A residual, recurrence coefficient, or checked solution entry was non-finite.
+    /// A residual or recurrence coefficient was non-finite, or a converged exit
+    /// found a non-finite solution entry. Every solver checks the entries
+    /// before it reports a converged termination.
     NonFinite,
     /// The normal-equation residual met the tolerance. An inconsistent
     /// least-squares system keeps a residual bounded away from zero, so this

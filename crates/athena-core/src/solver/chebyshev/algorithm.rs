@@ -5,6 +5,7 @@ use crate::{
     SolveReport,
 };
 
+use super::super::finite::require_finite_solution;
 use super::bounds::SpectralBounds;
 use super::execution::{Execution, Stage};
 
@@ -34,6 +35,11 @@ use super::execution::{Execution, Stage};
 /// The residual is recomputed every iteration, so the convergence check sees
 /// the true value, not a recurrence estimate. The bounds' validation lives in
 /// [`SpectralBounds::new`]; the solve assumes a checked interval.
+///
+/// Every converged exit checks the solution entries before it reports. A
+/// `NaN` or an infinity changes the termination to
+/// [`crate::Termination::NonFinite`], and the residual fields keep the values
+/// the exit measured. Budget and breakdown exits stay unchecked.
 ///
 /// # Reference
 ///
@@ -109,9 +115,16 @@ impl<B: KrylovBackend> Chebyshev<B> {
             observer,
         };
         execution.validate_dimensions()?;
-        match execution.seed()? {
-            Stage::Complete(report) => Ok(report),
-            Stage::Continue(state) => execution.iterate(state),
-        }
+        let report = match execution.seed()? {
+            Stage::Complete(report) => report,
+            Stage::Continue(state) => execution.iterate(state)?,
+        };
+        require_finite_solution(
+            execution.backend,
+            execution.solution,
+            &mut execution.workspace.residual,
+            &execution.workspace.residual_norm,
+            report,
+        )
     }
 }

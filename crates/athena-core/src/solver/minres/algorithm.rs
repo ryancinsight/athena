@@ -53,7 +53,7 @@ use crate::SolveError;
 /// termination to [`crate::Termination::NonFinite`]. The residual field
 /// retains the value that triggered the check. Intermediate iterations
 /// use the scalar recurrence, so a budget or breakdown exit can still
-/// contain a non-finite iterate.
+/// contain a non-finite iterate. Every other solver applies the same check.
 ///
 /// # Reference
 ///

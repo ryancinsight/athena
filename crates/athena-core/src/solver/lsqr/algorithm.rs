@@ -26,6 +26,11 @@ use super::execution::Execution;
 /// only the residual would run such a solve to the iteration cap despite it
 /// having found the exact minimiser.
 ///
+/// Every converged exit checks the solution entries before it reports. A
+/// `NaN` or an infinity changes the termination to
+/// [`crate::Termination::NonFinite`], and the residual fields keep the values
+/// the exit measured. Budget and breakdown exits stay unchecked.
+///
 /// # Reference
 ///
 /// Paige & Saunders (1982). *LSQR: An algorithm for sparse linear equations
