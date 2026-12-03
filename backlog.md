@@ -2,7 +2,6 @@
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
-
 <a id="athena-stable-qualification"></a>
 ## ATHENA-STABLE-QUALIFICATION — athena stable-release qualification [patch] — todo
 - priority: verification; milestone: M-device-least-squares; basis: `0ad161c90b07`.
