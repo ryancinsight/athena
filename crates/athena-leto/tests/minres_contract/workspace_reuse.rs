@@ -85,9 +85,11 @@ where
 /// Solve `diag(s, −s)·x = (1, 2)` with `s` the first power of the machine
 /// epsilon whose reciprocal overflows.
 ///
-/// The squared image entries underflow in the norm, so the computed β₂
-/// is zero. The radius is then |α₁| (approximately `0.6·abs(s)`), its
-/// reciprocal overflows, and the first update leaves the solution infinite.
+/// The solution `(1/s, −2/s)` is not representable. The scaled norm keeps
+/// the second Lanczos coefficient β₂ nonzero, so the first rotation radius ρ₁
+/// is of order `s`, the first update vector `v/ρ₁` overflows, and `x` is
+/// infinite after step one while the residual estimate `|φ̄₂|` still exceeds
+/// the threshold. Step two closes the Krylov space and ends the solve.
 pub(super) fn solve_with_overflowing_update_vector<T>(
     backend: LetoBackend<T>,
     workspace: &mut MinresWorkspace<LetoBackend<T>>,
@@ -131,8 +133,8 @@ where
         MinresWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let (poisoned, report) = solve_with_overflowing_update_vector(backend, &mut workspace);
     assert_eq!(
-        report.iterations, 1,
-        "the step that writes the first update vector"
+        report.iterations, 2,
+        "the step that closes the space after the first update vector overflowed"
     );
     assert!(
         poisoned
