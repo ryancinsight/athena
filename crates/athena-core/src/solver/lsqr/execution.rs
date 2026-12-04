@@ -146,7 +146,7 @@ where
             alpha,
             phi_bar: beta,
             rho_bar: alpha,
-            damping_residual_sq: <B::Scalar as NumericElement>::ZERO,
+            damping_residual: <B::Scalar as NumericElement>::ZERO,
             iterations: 0,
             operator_applications: 2,
         }))
@@ -238,7 +238,11 @@ where
             };
             let psi = damping_sine * state.phi_bar;
             state.phi_bar = damping_cosine * state.phi_bar;
-            state.damping_residual_sq += psi * psi;
+            let Ok((_, _, damping_residual)) = givens_with_radius(state.damping_residual, psi)
+            else {
+                return Ok(Step::Complete(state.report(Termination::NonFinite)));
+            };
+            state.damping_residual = damping_residual;
             rho_hat
         };
 
@@ -281,10 +285,15 @@ where
         // `√(φ̄² + Σψ²)` (equal to `|φ̄|` undamped), and
         // `|φ̄|·α·|cosine|` is the norm of `Āᵀr̄ = Aᵀr − λ²x`, both
         // available from the rotations without extra operator applications
-        // (SciPy `lsqr.py:496-499`: `rnorm`, `arnorm = α|τ|`).
-        state.residual = (state.phi_bar * state.phi_bar + state.damping_residual_sq).sqrt();
+        // (SciPy `lsqr.py:496-499`: `rnorm`, `arnorm = α|τ|`). The pivot of a
+        // rotation is the norm of its pair computed in scaled coordinates, so
+        // a finite norm never passes through an overflowing square.
+        let Ok((_, _, residual)) = givens_with_radius(state.phi_bar, state.damping_residual) else {
+            return Ok(Step::Complete(state.report(Termination::NonFinite)));
+        };
+        state.residual = residual;
         let normal_residual = state.phi_bar.abs() * alpha * cosine.abs();
-        if !state.residual.is_finite() || !normal_residual.is_finite() {
+        if !normal_residual.is_finite() {
             return Ok(Step::Complete(state.report(Termination::NonFinite)));
         }
         state.alpha = alpha;
@@ -436,9 +445,9 @@ struct LsqrState<T> {
     alpha: T,
     phi_bar: T,
     rho_bar: T,
-    /// `Σψ²`: squared norm of the augmented-residual components that the
-    /// damping rotations have already fixed.
-    damping_residual_sq: T,
+    /// `√(Σψ²)`: norm of the augmented-residual components that the damping
+    /// rotations have already fixed.
+    damping_residual: T,
     iterations: usize,
     operator_applications: usize,
 }

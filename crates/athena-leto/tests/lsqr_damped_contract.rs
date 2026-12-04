@@ -383,16 +383,22 @@ where
     (solution, report)
 }
 
-fn damped_solution_and_residual_match_closed_form_at<T>()
+/// Solve the line fit with its right-hand side multiplied by `2^exponent`, and
+/// require the unit system's closed form once the exact division by `2^exponent`
+/// undoes it: the iterate, the residual and every rotation are power-of-two
+/// multiples of the unit system's up to the rounding the bound below already
+/// counts.
+fn damped_solution_and_residual_match_closed_form_at<T>(exponent: i32)
 where
     T: RealScalar + RealField,
 {
+    let scale = 2.0_f64.powi(exponent);
     // Least-squares line fit through (0, 1), (1, 0), (2, 2): three rows, two
     // columns, full column rank, inconsistent.
     let rows: &[&[f64]] = &[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 2.0]];
     let targets = [1.0, 0.0, 2.0];
     let operator = dense_operator::<T>(rows);
-    let right_hand_side = vector::<T>(&targets);
+    let right_hand_side = vector::<T>(&targets.map(|target| target * scale));
     let epsilon = eunomia::NumericElement::to_f64(<T as RealField>::EPSILON);
     let target_norm = targets.iter().map(|t| t * t).sum::<f64>().sqrt();
 
@@ -409,7 +415,7 @@ where
         let solution_norm = oracle.solution[0].hypot(oracle.solution[1]);
 
         for (index, &expected) in oracle.solution.iter().enumerate() {
-            let observed = eunomia::NumericElement::to_f64(solution[index]);
+            let observed = eunomia::NumericElement::to_f64(solution[index]) / scale;
             let bound = growth * solution_norm;
             assert!(
                 (observed - expected).abs() <= bound,
@@ -420,7 +426,7 @@ where
 
         // The reported residual of a damped solve is the augmented residual
         // `‖[b − A·x; λ·x]‖₂ = √(φ̄² + Σψ²)`.
-        let reported = eunomia::NumericElement::to_f64(report.final_residual_norm);
+        let reported = eunomia::NumericElement::to_f64(report.final_residual_norm) / scale;
         let bound = growth * target_norm;
         assert!(
             (reported - oracle.augmented_residual).abs() <= bound,
@@ -437,8 +443,27 @@ where
 /// iteration count and `ε` the working-precision machine epsilon.
 #[test]
 fn damped_solution_and_residual_match_closed_form() {
-    damped_solution_and_residual_match_closed_form_at::<f64>();
-    damped_solution_and_residual_match_closed_form_at::<f32>();
+    damped_solution_and_residual_match_closed_form_at::<f64>(0);
+    damped_solution_and_residual_match_closed_form_at::<f32>(0);
+}
+
+/// A right-hand side whose square leaves the finite range of the scalar keeps
+/// a finite system: `‖b‖₂ = 2^e·√5` and the solution `2^e·x*` are finite while
+/// `φ̄²` and `ψ²` are not, so the residual `√(φ̄² + Σψ²)` must not be formed
+/// from squares.
+fn check_right_hand_side_square_overflows<T: RealScalar + RealField>(exponent: i32) {
+    let scale = T::from_f64(2.0_f64.powi(exponent));
+    assert!(
+        !(scale * scale).is_finite(),
+        "precondition: 2^{exponent} squared leaves the finite range"
+    );
+    damped_solution_and_residual_match_closed_form_at::<T>(exponent);
+}
+
+#[test]
+fn a_right_hand_side_whose_square_overflows_meets_the_closed_form() {
+    check_right_hand_side_square_overflows::<f32>(66);
+    check_right_hand_side_square_overflows::<f64>(514);
 }
 
 fn check_overflowing_damping<T: RealScalar + RealField>(lambda: f64, subnormal_spacing: f64) {

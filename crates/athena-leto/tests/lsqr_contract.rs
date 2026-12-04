@@ -149,6 +149,60 @@ fn recovers_a_consistent_overdetermined_system_f32() {
     recovers_a_consistent_overdetermined_system::<f32>();
 }
 
+/// Policy coefficient of [`policy`]: the threshold is `1024·ε·‖b‖₂`.
+const THRESHOLD_UNITS: f64 = 1024.0;
+
+/// Rounding units one Golub–Kahan step adds to the reported residual, as in
+/// `STEP_ROUNDING_UNITS` of `lsqr_damped_contract.rs`.
+const STEP_ROUNDING_UNITS: f64 = 8.0;
+
+/// `diag(2, 1) x = 2^e (1, 1)` has the finite solution `2^e (1/2, 1)` and
+/// `‖b‖₂ = 2^e·√2`, while `φ̄²` leaves the range of the scalar once `2^e`
+/// exceeds the square root of its largest finite value.
+///
+/// Every quantity is an exact power-of-two multiple of the unit system's up to
+/// the rounding of the scaled norms, so the solve ends as the unit solve does
+/// and its iterate, divided by `2^e`, meets the unit solution. A converged
+/// iterate satisfies `‖x − x*‖₂ ≤ ‖A⁻¹‖₂·‖b − A·x‖₂` with `‖A⁻¹‖₂ = 1`, and the
+/// residual is at most the threshold plus the rounding of the recurrence,
+/// `STEP_ROUNDING_UNITS·k·ε·‖b‖₂` after `k` steps.
+fn assert_rescaled_diagonal_solve_meets_the_unit_solution<T>(exponent: i32)
+where
+    T: RealScalar + RealField + core::fmt::Debug,
+{
+    let scale = 2.0_f64.powi(exponent);
+    let overflowing = T::from_f64(scale);
+    assert!(
+        !(overflowing * overflowing).is_finite(),
+        "precondition: 2^{exponent} squared leaves the finite range"
+    );
+    let operator = dense_operator::<T>(&[&[2.0, 0.0], &[0.0, 1.0]]);
+
+    let (_, unit_report) = solve(&operator, &vector::<T>(&[1.0, 1.0]), 8);
+    assert!(unit_report.converged(), "{unit_report:?}");
+
+    let (solution, report) = solve(&operator, &vector::<T>(&[scale, scale]), 8);
+    assert_eq!(report.termination, Termination::Converged, "{report:?}");
+    assert_eq!(report.iterations, unit_report.iterations, "{report:?}");
+
+    let epsilon = eunomia::NumericElement::to_f64(<T as RealField>::EPSILON);
+    let steps = f64::from(u32::try_from(report.iterations).expect("invariant: few steps"));
+    let bound = (THRESHOLD_UNITS + STEP_ROUNDING_UNITS * steps) * epsilon * 2.0_f64.sqrt();
+    for (index, expected) in [0.5, 1.0].into_iter().enumerate() {
+        let observed = eunomia::NumericElement::to_f64(solution[index]) / scale;
+        assert!(
+            (observed - expected).abs() <= bound,
+            "x[{index}]: observed {observed:e}, expected {expected:e}, bound {bound:e}"
+        );
+    }
+}
+
+#[test]
+fn solves_a_system_whose_residual_square_overflows() {
+    assert_rescaled_diagonal_solve_meets_the_unit_solution::<f32>(66);
+    assert_rescaled_diagonal_solve_meets_the_unit_solution::<f64>(514);
+}
+
 #[test]
 fn minimises_an_inconsistent_system() {
     // Three equations in one unknown with no exact solution: A = [1, 1, 1]ᵀ,
