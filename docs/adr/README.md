@@ -14,3 +14,4 @@
 | [0003](0003-krylov-vector-block-seam.md) | Move Krylov vector-set residency onto the backend seam | Accepted |
 | [0004](0004-derived-progress-termination.md) | Terminate on derived stagnation and divergence criteria | Accepted |
 | [0005](0005-release-scope.md) | Athena release scope | Accepted |
+| [0006](0006-scaled-backend-norm.md) | Recompute an inaccurate Leto backend norm by Blue scaling | Accepted |

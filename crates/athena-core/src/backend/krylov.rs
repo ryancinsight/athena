@@ -158,6 +158,16 @@ pub trait KrylovBackend {
 
     /// Execute a prepared native-precision Euclidean norm.
     ///
+    /// The result is the Euclidean norm of the vector whenever that norm is
+    /// finite, computed in the scalar type: an intermediate square that
+    /// underflows or overflows must not turn a representable norm into zero
+    /// or infinity. `NaN` entries give `NaN` and an infinite entry gives
+    /// infinity. Solvers divide by this value and compare it with thresholds,
+    /// so a norm that loses its range ends a finite system `Converged` on the
+    /// wrong iterate or `NonFinite`. The Leto backend meets this guarantee
+    /// (ADR 0006); the Hephaestus backend delegates to `hephaestus-wgpu` and
+    /// is not yet covered.
+    ///
     /// # Errors
     ///
     /// Returns a backend dispatch or prepared-input mismatch error.
@@ -167,7 +177,8 @@ pub trait KrylovBackend {
         vector: Self::View<'_>,
     ) -> Result<Self::Scalar, Self::Error>;
 
-    /// Compute a one-shot native-precision Euclidean norm.
+    /// Compute a one-shot native-precision Euclidean norm with the range
+    /// guarantee of [`KrylovBackend::norm_l2_prepared`].
     ///
     /// # Errors
     ///

@@ -116,6 +116,14 @@ they are the point: a reduction needs intermediate buffers, a bind group, and a
 pipeline, and building them per call would dominate the reduction. Preparing
 them once at workspace construction means a solve dispatches only the work.
 
+`norm_l2` carries a range guarantee that `dot` does not: it returns the norm
+whenever the norm is finite, even if a plain sum of squares would underflow to
+zero or overflow to infinity. A solver divides by it and compares it with
+thresholds, so a norm that lost its range would end a finite system on the
+wrong iterate. The Leto backend keeps the `dot` sum whenever it is accurate and
+otherwise recomputes the norm with exact power-of-two scaling, as the reference
+`dnrm2` does (ADR 0006).
+
 This is why a GMRES workspace holds one prepared dot plan per basis vector: the
 orthogonalisation sweep does a dot against each, and each has its own fixed
 allocation to be prepared against.
