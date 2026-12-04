@@ -175,8 +175,13 @@ fn cg_checks_original_system_before_declaring_convergence() {
     let report = checked_original_system::<f32>();
     assert_eq!(report.termination, Termination::Converged);
     assert_eq!(report.final_residual_norm.to_bits(), 0.0_f32.to_bits());
+    // The f64 recurrence residual norm at iteration 21 is about 5.27e-166
+    // (observed), nonzero though its square is below the smallest
+    // subnormal. `CgState::stalled` needs that norm to be at most the zero
+    // threshold, which only a sum-of-squares norm that underflowed to zero
+    // satisfied; the zero product ends as Breakdown.
     let report = checked_original_system::<f64>();
-    assert_eq!(report.termination, Termination::Stagnated);
+    assert_eq!(report.termination, Termination::Breakdown);
     assert_eq!(report.iterations, 21);
     assert_eq!(report.final_residual_norm.to_bits(), f64::EPSILON.to_bits());
 }

@@ -5,6 +5,7 @@ use eunomia::RealField;
 use leto::{Array1, ArrayView1, ArrayViewMut1};
 use leto_ops::{RealScalar, dot};
 
+use super::norm::euclidean_norm;
 use crate::{LetoBackendError, LetoVectorBlock};
 
 /// Zero-sized Leto CPU backend marker.
@@ -143,7 +144,10 @@ impl<T: RealScalar + RealField> KrylovBackend for LetoBackend<T> {
         _prepared: &Self::PreparedNorm,
         vector: Self::View<'_>,
     ) -> Result<Self::Scalar, Self::Error> {
-        Ok(dot(&vector, &vector)?.sqrt())
+        let sum_of_squares = dot(&vector, &vector)?;
+        Ok(euclidean_norm(sum_of_squares, vector.shape()[0], || {
+            vector.iter().copied()
+        }))
     }
 
     fn residual(
