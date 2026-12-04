@@ -18,8 +18,9 @@ through `norm_l2_prepared`, so a finite system with such norms ended
 ## Decision
 
 Keep the `norm_l2` signature, the zero-sized `LetoPreparedNorm` and the
-`dot` kernel. The result is the Euclidean norm whenever that norm is
-finite, `NaN` entries give `NaN`, and an infinite entry gives infinity.
+`dot` kernel. The result is the Euclidean norm when that norm is finite
+and the vector is within Blue's length limit (below), `NaN` entries give
+`NaN`, and an infinite entry gives infinity.
 
 `norm_l2_prepared` takes `s = dot(v, v)` and trusts `sqrt(s)` when `s` is
 finite and `s >= len * MIN_POSITIVE`. Each underflowed square errs by at
@@ -47,6 +48,13 @@ scale_up   = -floor((emin - p) / 2)     scale_down = -ceil((emax + p - 1) / 2)
 scaling of one), so one implementation serves every shipped Leto scalar.
 `f32` gives `-63, 52, 75, -76` and `f64` gives `-511, 486, 537, -538`.
 
+Length limit: the entries between the two thresholds are squared and summed
+unscaled, each up to `2^big`, so `n` of them overflow once `n * 4^big >=
+2^emax`, that is `n >= 2^(emax - 2 big)`: `2^24` at `f32` and `2^52` at
+`f64` (derived). At `f32`, `2^24` entries of `2^52` have the finite norm
+`2^64` and the Leto norm is infinity (a probe run by the reviewer of the
+slice that introduced this ADR).
+
 ## Rejected alternatives
 
 - **MINRES-local scaling.** Fixes one solver; CG's seed norm and the other
@@ -71,15 +79,19 @@ scaling of one), so one implementation serves every shipped Leto scalar.
 
 ## Consequences
 
-- Every Athena solver on the Leto backend gets the guarantee, and in-range
-  results do not change.
+- The norm of every Athena solver on the Leto backend gets the guarantee,
+  within the limit above, and in-range results do not change. A solver that
+  forms another overflowing quantity still fails (below).
 - Each call measures the smallest subnormal exponent of the scalar for the
   floor (one bounded binary search over exact scaling); the recompute path
   measures the largest as well. No benchmark of this cost was run.
 - The recompute path has Blue's limit: the medium bin stays finite for
   fewer than `2^(p - 1)` entries (`2^23` at `f32`).
 - Not covered: the Hephaestus device norm delegates to `hephaestus-wgpu` and
-  keeps the sum of squares; CG's `rho = dot(r, z)` overflows independently.
+  keeps the sum of squares. Probe runs at `f32` (`diag(2, 1)`, `b = 2^e (1,
+  1)`) end `NonFinite` for CG (`e = 64`, `rho = dot(r, z)`), BiCGSTAB (`e =
+  64` and `66`, `rho = dot(shadow, residual)`, by reading) and LSQR (`e =
+  66`; its cause is a hypothesis, unprobed).
 
 ## Overturning evidence
 
