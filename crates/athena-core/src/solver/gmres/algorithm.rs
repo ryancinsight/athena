@@ -27,10 +27,14 @@ use super::execution::Execution;
 /// orthonormal. Convergence and breakdown still check the explicitly
 /// recomputed original-system residual.
 ///
-/// Every converged exit checks the solution entries before it reports. A
-/// `NaN` or an infinity changes the termination to
-/// [`crate::Termination::NonFinite`], and the residual fields keep the values
-/// the exit measured. Budget and breakdown exits stay unchecked.
+/// # Termination
+///
+/// The converged exits, [`crate::Termination::InitialResidual`] and
+/// [`crate::Termination::Converged`],
+/// check the solution entries before they report. A `NaN` or an infinity
+/// changes the termination to [`crate::Termination::NonFinite`], and the
+/// residual fields keep the values the exit measured. Budget and breakdown
+/// exits stay unchecked.
 ///
 /// # Reference
 ///

@@ -36,10 +36,12 @@ use super::execution::{Execution, Stage};
 /// the true value, not a recurrence estimate. The bounds' validation lives in
 /// [`SpectralBounds::new`]; the solve assumes a checked interval.
 ///
-/// Every converged exit checks the solution entries before it reports. A
-/// `NaN` or an infinity changes the termination to
-/// [`crate::Termination::NonFinite`], and the residual fields keep the values
-/// the exit measured. Budget and breakdown exits stay unchecked.
+/// The converged exits, [`crate::Termination::InitialResidual`] and
+/// [`crate::Termination::Converged`],
+/// check the solution entries before they report. A `NaN` or an infinity
+/// changes the termination to [`crate::Termination::NonFinite`], and the
+/// residual fields keep the values the exit measured. Budget and breakdown
+/// exits stay unchecked.
 ///
 /// # Reference
 ///

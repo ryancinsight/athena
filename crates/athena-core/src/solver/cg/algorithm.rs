@@ -33,10 +33,14 @@ type ExecutionResult<B, T> = Result<T, SolveError<<B as KrylovBackend>::Error>>;
 /// abandoned product, [`SolveReport::iterations`] does not. The recurrence
 /// does not fix which of the two products reaches zero first.
 ///
-/// Every converged exit checks the solution entries before it reports. A
-/// `NaN` or an infinity changes the termination to
-/// [`crate::Termination::NonFinite`], and the residual fields keep the values
-/// the exit measured. Budget and breakdown exits stay unchecked.
+/// # Termination
+///
+/// The converged exits, [`crate::Termination::InitialResidual`] and
+/// [`crate::Termination::Converged`],
+/// check the solution entries before they report. A `NaN` or an infinity
+/// changes the termination to [`crate::Termination::NonFinite`], and the
+/// residual fields keep the values the exit measured. Budget and breakdown
+/// exits stay unchecked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cg<B>(PhantomData<fn() -> B>);
 

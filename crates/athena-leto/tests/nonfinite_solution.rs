@@ -114,6 +114,11 @@ where
         .termination
 }
 
+/// The operator is singular and the singleton bounds `(1, 1)` omit its zero
+/// eigenvalue, so this run lies outside the symmetric positive-definite
+/// domain `Chebyshev` documents. The hidden entry needs an empty column, so no
+/// positive-definite operator can carry it; the rows pin only which exit the
+/// solver takes and that it checks the solution there.
 fn chebyshev<T>(rhs: &Array1<T>, x: &mut Array1<T>) -> Termination
 where
     T: RealScalar + RealField + FloatElement,
@@ -199,6 +204,36 @@ where
         }
     }
     assert_eq!(mismatches, Vec::<String>::new());
+}
+
+/// `b = (0, 1)` lies in the left null space of the operator, so `Aᵀ r = 0`
+/// and LSQR ends [`Termination::NormalEquations`] at initialization, whatever
+/// the hidden entry is. Its check must still demote a non-finite entry.
+fn lsqr_checks_the_normal_equations_exit<T>(large: T)
+where
+    T: RealScalar + RealField + FloatElement,
+{
+    let rhs =
+        Array1::from_shape_vec([2], vec![T::from_f64(0.0), T::from_f64(1.0)]).expect("two entries");
+    let mut mismatches = Vec::new();
+    for (hidden, finite) in nullspace_guess::hidden_entries(large) {
+        let expected = if finite {
+            Termination::NormalEquations
+        } else {
+            Termination::NonFinite
+        };
+        let got = lsqr(&rhs, &mut nullspace_guess::guess(hidden));
+        if got != expected {
+            mismatches.push(format!("hidden {hidden:?}: {got:?}, expected {expected:?}"));
+        }
+    }
+    assert_eq!(mismatches, Vec::<String>::new());
+}
+
+#[test]
+fn lsqr_checks_the_normal_equations_exit_for_every_hidden_entry() {
+    lsqr_checks_the_normal_equations_exit(f32::MAX);
+    lsqr_checks_the_normal_equations_exit(f64::MAX);
 }
 
 #[test]

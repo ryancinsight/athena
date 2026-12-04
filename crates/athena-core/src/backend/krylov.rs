@@ -158,6 +158,10 @@ pub trait KrylovBackend {
 
     /// Execute a prepared native-precision Euclidean norm.
     ///
+    /// A `NaN` entry gives a `NaN` norm and an infinite entry gives an
+    /// infinite or `NaN` norm, as IEEE 754 arithmetic does. The finiteness
+    /// check at converged solver exits relies on this propagation.
+    ///
     /// # Errors
     ///
     /// Returns a backend dispatch or prepared-input mismatch error.
@@ -178,6 +182,11 @@ pub trait KrylovBackend {
     }
 
     /// Compute `residual = right_hand_side - image`.
+    ///
+    /// Each entry follows IEEE 754 subtraction: a `NaN` operand, or the
+    /// difference of equal infinities, gives `NaN`. The finiteness check at
+    /// converged solver exits forms `x - x` through this operation and relies
+    /// on that propagation.
     ///
     /// # Errors
     ///

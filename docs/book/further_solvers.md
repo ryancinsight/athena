@@ -272,12 +272,12 @@ for each solver family, and this chapter supplies none for MINRES. It returns
 is met. A closed space whose recomputed residual is still above the threshold
 also ends as `Breakdown`, because the recurrence cannot continue. On a
 consistent system the threshold is then below the accuracy that rounding
-leaves. Its threshold is built from
+leaves, as for the `MaxIterations` exit above. Its threshold is built from
 \\(\\|r_0\\|\\) rather than \\(\\|b\\|\\), so the two agree when \\(x_0 = 0\\).
 Before returning `Converged` or `InitialResidual`, MINRES checks every
-solution component, as every solver here does. A nonfinite component changes the termination to
-`NonFinite` and preserves the reported residual. Device tests exercise both the
-indefinite solve and this component check in
+solution component, as every solver here does. A nonfinite component
+changes the termination to `NonFinite` and preserves the reported residual.
+Device tests exercise both the indefinite solve and this component check in
 `athena-hephaestus/tests/solver_correctness.rs`.
 
 ### Chebyshev

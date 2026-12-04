@@ -48,10 +48,11 @@ use crate::SolveError;
 /// report says that the recurrence ended, where a budget that ends first says
 /// `MaxIterations`.
 ///
-/// Before accepting an initial or iterative convergence result, MINRES checks
-/// every component of the candidate solution. A NaN or infinity changes the
-/// termination to [`crate::Termination::NonFinite`]. The residual field
-/// retains the value that triggered the check. Intermediate iterations
+/// Before reporting [`crate::Termination::InitialResidual`] or
+/// [`crate::Termination::Converged`], MINRES checks every component of the
+/// candidate solution. A NaN or infinity changes the termination to
+/// [`crate::Termination::NonFinite`]. The residual field retains the value
+/// that triggered the check. Intermediate iterations
 /// use the scalar recurrence, so a budget or breakdown exit can still
 /// contain a non-finite iterate. Every other solver applies the same check.
 ///
