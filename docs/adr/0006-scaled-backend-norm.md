@@ -90,8 +90,9 @@ slice that introduced this ADR).
 - Not covered: the Hephaestus device norm delegates to `hephaestus-wgpu` and
   keeps the sum of squares. Probe runs at `f32` (`diag(2, 1)`, `b = 2^e (1,
   1)`) end `NonFinite` for CG (`e = 64`, `rho = dot(r, z)`), BiCGSTAB (`e =
-  64` and `66`, `rho = dot(shadow, residual)`, by reading) and LSQR (`e =
-  66`; its cause is a hypothesis, unprobed).
+  64` and `66`, `rho = dot(shadow, residual)`, by reading). LSQR forms its
+  residual from the pivots of scaled rotations, so it converges on the same
+  input.
 
 ## Overturning evidence
 
