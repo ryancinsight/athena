@@ -31,6 +31,9 @@ use eunomia::RealField;
 use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 
+#[path = "lsqr_damped_contract/overflow.rs"]
+mod overflow;
+
 fn dense_operator<T>(rows: &[&[f64]]) -> RectangularCsrOperator<T>
 where
     T: RealScalar + RealField,
@@ -383,16 +386,22 @@ where
     (solution, report)
 }
 
-fn damped_solution_and_residual_match_closed_form_at<T>()
+/// Solve the line fit with its right-hand side multiplied by `2^exponent`, and
+/// require the unit system's closed form once the exact division by `2^exponent`
+/// undoes it: the iterate, the residual and every rotation are power-of-two
+/// multiples of the unit system's up to the rounding the bound below already
+/// counts.
+fn damped_solution_and_residual_match_closed_form_at<T>(exponent: i32)
 where
     T: RealScalar + RealField,
 {
+    let scale = 2.0_f64.powi(exponent);
     // Least-squares line fit through (0, 1), (1, 0), (2, 2): three rows, two
     // columns, full column rank, inconsistent.
     let rows: &[&[f64]] = &[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 2.0]];
     let targets = [1.0, 0.0, 2.0];
     let operator = dense_operator::<T>(rows);
-    let right_hand_side = vector::<T>(&targets);
+    let right_hand_side = vector::<T>(&targets.map(|target| target * scale));
     let epsilon = eunomia::NumericElement::to_f64(<T as RealField>::EPSILON);
     let target_norm = targets.iter().map(|t| t * t).sum::<f64>().sqrt();
 
@@ -409,7 +418,7 @@ where
         let solution_norm = oracle.solution[0].hypot(oracle.solution[1]);
 
         for (index, &expected) in oracle.solution.iter().enumerate() {
-            let observed = eunomia::NumericElement::to_f64(solution[index]);
+            let observed = eunomia::NumericElement::to_f64(solution[index]) / scale;
             let bound = growth * solution_norm;
             assert!(
                 (observed - expected).abs() <= bound,
@@ -420,7 +429,7 @@ where
 
         // The reported residual of a damped solve is the augmented residual
         // `‖[b − A·x; λ·x]‖₂ = √(φ̄² + Σψ²)`.
-        let reported = eunomia::NumericElement::to_f64(report.final_residual_norm);
+        let reported = eunomia::NumericElement::to_f64(report.final_residual_norm) / scale;
         let bound = growth * target_norm;
         assert!(
             (reported - oracle.augmented_residual).abs() <= bound,
@@ -437,46 +446,19 @@ where
 /// iteration count and `ε` the working-precision machine epsilon.
 #[test]
 fn damped_solution_and_residual_match_closed_form() {
-    damped_solution_and_residual_match_closed_form_at::<f64>();
-    damped_solution_and_residual_match_closed_form_at::<f32>();
+    damped_solution_and_residual_match_closed_form_at::<f64>(0);
+    damped_solution_and_residual_match_closed_form_at::<f32>(0);
 }
 
-fn check_overflowing_damping<T: RealScalar + RealField>(lambda: f64, subnormal_spacing: f64) {
-    let operator = dense_operator::<T>(&[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 2.0]]);
-    let rhs = vector::<T>(&[1.0, 0.0, 2.0]);
-    let (solution, report) = solve_with_damping(&operator, &rhs, 16, lambda);
-    assert!(report.termination.converged(), "λ={lambda:e}: {report:?}");
-    assert_eq!(report.iterations, 1);
-
-    // Factor λ² out of the normal matrix [[3 + λ², 3], [3, 5 + λ²]].
-    // t may round to zero in f64, where both exact entries round to zero too.
-    let lambda = eunomia::NumericElement::to_f64(T::from_f64(lambda));
-    let t = 1.0 / lambda / lambda;
-    let determinant = 1.0 + t * (8.0 + 6.0 * t);
-    let numerators = [3.0 + 3.0 * t, 4.0 + 3.0 * t];
-    for (i, numerator) in numerators.into_iter().enumerate() {
-        let oracle = (numerator / determinant) / lambda / lambda;
-        let observed = eunomia::NumericElement::to_f64(solution[i]);
-        // The initial two norms, scalings and three-term transpose
-        // product cost <32 eps on these positive data. The two rotations
-        // and RHS multiplications cost <16 more. Even 48 eps times 5/λ²
-        // is <2.1 spacings for both nonzero oracles. The step phi/rho, the
-        // final direction product and the oracle's final division each add
-        // at most half a spacing. Four spacings suffice. At λ=1e200 require zero.
-        assert!(
-            (observed - oracle).abs() <= 4.0 * subnormal_spacing,
-            "λ={lambda:e}, x[{i}]={observed:e}, expected {oracle:e}"
-        );
-    }
-
-    let (_, infinite) = solve_with_damping(&operator, &rhs, 16, f64::INFINITY);
-    assert_eq!(infinite.termination, athena_core::Termination::Breakdown);
-    assert_eq!(infinite.iterations, 1);
+#[test]
+fn a_right_hand_side_whose_square_overflows_meets_the_closed_form() {
+    overflow::check_right_hand_side_square_overflows::<f32>(66);
+    overflow::check_right_hand_side_square_overflows::<f64>(514);
 }
 
 #[test]
 fn damped_solve_survives_a_damping_whose_square_overflows() {
-    check_overflowing_damping::<f32>(1.0e20, f64::from(f32::from_bits(1)));
-    check_overflowing_damping::<f64>(2.0e155, f64::from_bits(1));
-    check_overflowing_damping::<f64>(1.0e200, 0.0);
+    overflow::check_overflowing_damping::<f32>(1.0e20, f64::from(f32::from_bits(1)));
+    overflow::check_overflowing_damping::<f64>(2.0e155, f64::from_bits(1));
+    overflow::check_overflowing_damping::<f64>(1.0e200, 0.0);
 }
