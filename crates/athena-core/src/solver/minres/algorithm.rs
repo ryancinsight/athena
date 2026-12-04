@@ -5,6 +5,7 @@ use crate::{
     NoObserver, SolveReport,
 };
 
+use super::super::finite::require_finite_solution;
 use super::execution::{Execution, Stage};
 use crate::SolveError;
 
@@ -47,12 +48,13 @@ use crate::SolveError;
 /// report says that the recurrence ended, where a budget that ends first says
 /// `MaxIterations`.
 ///
-/// Before accepting an initial or iterative convergence result, MINRES checks
-/// every component of the candidate solution. A NaN or infinity changes the
-/// termination to [`crate::Termination::NonFinite`]. The residual field
-/// retains the value that triggered the check. Intermediate iterations
+/// Before reporting [`crate::Termination::InitialResidual`] or
+/// [`crate::Termination::Converged`], MINRES checks every component of the
+/// candidate solution. A NaN or infinity changes the termination to
+/// [`crate::Termination::NonFinite`]. The residual field retains the value
+/// that triggered the check. Intermediate iterations
 /// use the scalar recurrence, so a budget or breakdown exit can still
-/// contain a non-finite iterate.
+/// contain a non-finite iterate. Every other solver applies the same check.
 ///
 /// # Reference
 ///
@@ -119,13 +121,16 @@ impl<B: KrylovBackend> Minres<B> {
             observer,
         };
         execution.validate_dimensions()?;
-        let mut report = match execution.seed()? {
+        let report = match execution.seed()? {
             Stage::Complete(report) => report,
             Stage::Continue(state) => execution.iterate(state)?,
         };
-        if report.converged() && !execution.solution_is_finite()? {
-            report.termination = crate::Termination::NonFinite;
-        }
-        Ok(report)
+        require_finite_solution(
+            execution.backend,
+            execution.solution,
+            &mut execution.workspace.seed_residual,
+            &execution.workspace.seed_norm,
+            report,
+        )
     }
 }

@@ -5,6 +5,7 @@ use crate::{
     NoObserver, Preconditioner, SolveError, SolveReport,
 };
 
+use super::super::finite::require_finite_solution;
 use super::cycle::Stage;
 use super::execution::Execution;
 
@@ -25,6 +26,15 @@ use super::execution::Execution;
 /// norm is promised: the flexible preconditioned basis need not be
 /// orthonormal. Convergence and breakdown still check the explicitly
 /// recomputed original-system residual.
+///
+/// # Termination
+///
+/// The converged exits, [`crate::Termination::InitialResidual`] and
+/// [`crate::Termination::Converged`],
+/// check the solution entries before they report. A `NaN` or an infinity
+/// changes the termination to [`crate::Termination::NonFinite`], and the
+/// residual fields keep the values the exit measured. Budget and breakdown
+/// exits stay unchecked.
 ///
 /// # Reference
 ///
@@ -101,10 +111,16 @@ impl<B: KrylovBackend, const RESTART: usize> Gmres<B, RESTART> {
             observer,
         };
         execution.validate_dimensions()?;
-        let initial = execution.initialize()?;
-        match initial {
-            Stage::Continue(state) => execution.iterate(state),
-            Stage::Complete(report) => Ok(report),
-        }
+        let report = match execution.initialize()? {
+            Stage::Continue(state) => execution.iterate(state)?,
+            Stage::Complete(report) => report,
+        };
+        require_finite_solution(
+            execution.backend,
+            execution.solution,
+            &mut execution.workspace.residual,
+            &execution.workspace.residual_norm,
+            report,
+        )
     }
 }

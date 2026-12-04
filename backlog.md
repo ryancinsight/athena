@@ -1,5 +1,7 @@
 # Athena Backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
 <a id="athena-stable-qualification"></a>
 ## ATHENA-STABLE-QUALIFICATION — athena stable-release qualification [patch] — todo
 - priority: verification; milestone: M-device-least-squares; basis: `0ad161c90b07`.
@@ -212,26 +214,6 @@ Milestone ladder; scope in [ADR 0005](docs/adr/0005-release-scope.md). The one m
 - acceptance: a CG test beside `minres_survives_norm_underflow_and_overflow` solves `diag(2, 1)` with `b = 2^64·(1, 1)` at `f32` (`2^512` at `f64`) to `Converged` with `x` equal to the unit solution times the power of two, failing at the basis with `NonFinite` (observed for CG at `f32`); the same input for BiCGSTAB at `e = 64` and `66`, and for LSQR at `e = 66` once a `phi_bar` probe at iteration 1 confirms or refutes the hypothesis; the device norm returns the finite norm for the same inputs, checked against `LetoBackend::norm_l2` on a GPU host, with the upstream requirement recorded for hephaestus-wgpu.
 - next step: write the CG and BiCGSTAB tests first, then keep `ρ` finite by scaling the operands by a power of two or accumulating the dot in scaled form; probe LSQR's `phi_bar`; file the hephaestus-wgpu requirement as that repository's item.
 - basis: 925cf89d983b52a818803c8afff909766172b690
-
-<a id="athena-solver-nonfinite-guess-20261127"></a>
-## ATHENA-SOLVER-NONFINITE-GUESS-20261127 — Stop every solver reporting convergence with a non-finite solution [fix] — todo
-
-- priority: correctness; needs: none; milestone: M-device-least-squares
-- scope: `crates/athena-core/src/solver/` (`cg`, `gmres`, `bicgstab`, `lsqr`, `chebyshev`, `deflation`, and one shared check beside `dimension.rs`), `crates/athena-core/src/report/solve.rs`, `docs/book/convergence_policy.md` (the `NonFinite` row), `crates/athena-leto/tests/`
-- outcome: a NaN or infinity in `x₀` at a structurally empty column of the operator never enters `A·x₀`, so CG reports `InitialResidual` or `Converged` with that entry in `x`. By reading (athena#199 review F3), not run: the seed forms `b − A·x₀` from the apply alone and accepts a finite residual (`cg/algorithm.rs:156-220`, exit at `:197-201`), and the iterative exit recomputes `b − A·x` through the same apply (`measure_original_residual`, `:442-474`; `Converged` at `:353`); e.g. `[[1, 0], [0, 0]]`, `b = (1, 0)`, `x₀ = (1, NaN)` gives `r₀ = 0` and `InitialResidual`. MINRES closed this with a post-loop `x − x` test (`minres/algorithm.rs:112`, `execution.rs:212-232`; fixture `check_nullspace_component`, `minres_contract.rs:287-322`). Hypothesis, unread: GMRES, BiCGSTAB, LSQR, Chebyshev and `DeflatedCg` behave as CG. Budget and breakdown exits stay unchecked, as the MINRES Rustdoc states (`minres/algorithm.rs:37-42`).
-- acceptance: one test `solvers_never_report_a_non_finite_solution_as_converged`, generic over `f32` and `f64`, runs the `check_nullspace_component` fixture (lifted out of `minres_contract.rs` into a module the solver test files share) through each solver and asserts `NonFinite` for NaN and `±∞` and `InitialResidual` or `Converged` for `MAX`; at the basis it fails for CG with `InitialResidual` (derived); the check is one shared `x − x` zero-norm test called at each solver's convergence exits, never a per-solver copy; `Termination::NonFinite` (`report/solve.rs:15`) and each solver's `# Termination` section name the exits that check, and the `NonFinite` row of `docs/book/convergence_policy.md` follows; the missing blank `///` line between `minres/algorithm.rs:36` and `:37`, which renders two paragraphs as one, is fixed in the same Rustdoc edit; `cargo nextest run -p athena-leto --no-tests=fail -E 'test(=solvers_never_report_a_non_finite_solution_as_converged)'` passes, and `git grep -c -F 'fn solvers_never_report_a_non_finite_solution_as_converged()' -- crates/athena-leto/tests` prints 1 (exits 1 at the basis).
-- next step: lift the fixture, run it against CG and read which of the other five fail, then move the MINRES check to the shared home and call it from each failing solver.
-- basis: 170bf682f26f135ea15fd78e8d6ed9006b3443b2
-
-<a id="athena-book-nonfinite-row-20261127"></a>
-## ATHENA-BOOK-NONFINITE-ROW-20261127 — Name the checked solution entries in the NonFinite row of the policy chapter [docs] — todo
-
-- priority: verification; needs: none; milestone: M-device-least-squares
-- scope: `docs/book/convergence_policy.md`
-- outcome: the row `NonFinite` (`:161`) reads "a residual or recurrence coefficient became non-finite", while `Termination::NonFinite` (`report/solve.rs:15`) also covers a checked solution entry and MINRES returns it with a finite residual at or below the threshold at its converged exits (`minres/algorithm.rs:108-114`; `minres_contract.rs:319` asserts `final_residual_norm == 0`). Read at the basis (athena#199 review F1). Target: the row names the solvers that check, at the basis only MINRES at its converged exits; ATHENA-SOLVER-NONFINITE-GUESS-20261127 widens that set and updates the row in its PR.
-- acceptance: `git grep -n -E '^[|] .NonFinite. [|].*solution entr' -- docs/book/convergence_policy.md` prints the row (exits 1 at the basis, no match); `mdbook test docs/book` passes.
-- next step: reword the row to name the checked solution entry and MINRES's converged exits.
-- basis: 170bf682f26f135ea15fd78e8d6ed9006b3443b2
 
 <a id="athena-minres-allocation-20261127"></a>
 ## ATHENA-MINRES-ALLOCATION-20261127 — Measure the MINRES allocation contract [test] — todo

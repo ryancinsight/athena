@@ -162,10 +162,9 @@ pub trait KrylovBackend {
     /// finite and the vector is within the backend's length limit, computed
     /// in the scalar type: an intermediate square that underflows or
     /// overflows must not turn a representable norm into zero or infinity.
-    /// `NaN` entries give `NaN` and an infinite entry gives infinity. Solvers
-    /// divide by this value and compare it with thresholds, so a norm that
-    /// loses its range ends a finite system `Converged` on the wrong iterate
-    /// or `NonFinite`.
+    /// Solvers divide by this value and compare it with thresholds, so a norm
+    /// that loses its range ends a finite system `Converged` on the wrong
+    /// iterate or `NonFinite`.
     ///
     /// The Leto backend meets this guarantee up to Blue's length limit (ADR
     /// 0006): its recompute path sums the entries of the largest unscaled
@@ -174,6 +173,10 @@ pub trait KrylovBackend {
     /// entries of the largest unscaled magnitude `2^big`: `2^24` at `f32`
     /// and `2^52` at `f64`. The Hephaestus backend delegates to
     /// `hephaestus-wgpu` and is not yet covered.
+    ///
+    /// A `NaN` entry gives a `NaN` norm and an infinite entry gives an
+    /// infinite or `NaN` norm, as IEEE 754 arithmetic does. The finiteness
+    /// check at converged solver exits relies on this propagation.
     ///
     /// # Errors
     ///
@@ -196,6 +199,11 @@ pub trait KrylovBackend {
     }
 
     /// Compute `residual = right_hand_side - image`.
+    ///
+    /// Each entry follows IEEE 754 subtraction: a `NaN` operand, or the
+    /// difference of equal infinities, gives `NaN`. The finiteness check at
+    /// converged solver exits forms `x - x` through this operation and relies
+    /// on that propagation.
     ///
     /// # Errors
     ///
