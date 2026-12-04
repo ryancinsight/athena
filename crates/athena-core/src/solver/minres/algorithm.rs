@@ -5,6 +5,7 @@ use crate::{
     NoObserver, SolveReport,
 };
 
+use super::super::finite::require_finite_solution;
 use super::execution::{Execution, Stage};
 use crate::SolveError;
 
@@ -119,13 +120,16 @@ impl<B: KrylovBackend> Minres<B> {
             observer,
         };
         execution.validate_dimensions()?;
-        let mut report = match execution.seed()? {
+        let report = match execution.seed()? {
             Stage::Complete(report) => report,
             Stage::Continue(state) => execution.iterate(state)?,
         };
-        if report.converged() && !execution.solution_is_finite()? {
-            report.termination = crate::Termination::NonFinite;
-        }
-        Ok(report)
+        require_finite_solution(
+            execution.backend,
+            execution.solution,
+            &mut execution.workspace.seed_residual,
+            &execution.workspace.seed_norm,
+            report,
+        )
     }
 }

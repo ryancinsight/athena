@@ -15,6 +15,8 @@ use eunomia::{FloatElement, RealField};
 use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 
+#[path = "common/nullspace_guess.rs"]
+mod nullspace_guess;
 #[path = "minres_contract/true_residual.rs"]
 mod true_residual;
 #[path = "minres_contract/workspace_reuse.rs"]
@@ -292,7 +294,6 @@ fn minres_never_reports_a_non_finite_solution_as_converged() {
     );
 }
 
-/// The empty second column hides x[1] from every operator application.
 fn check_nullspace_component<T>(large: T)
 where
     T: RealScalar + RealField + core::fmt::Debug,
@@ -300,9 +301,7 @@ where
     let zero = T::from_f64(0.0);
     let one = T::from_f64(1.0);
     let backend = LetoBackend::<T>::default();
-    let matrix = CsrMatrix::from_parts(vec![one], vec![0], vec![0, 1, 1], 2, 2)
-        .expect("valid sparse diagonal");
-    let operator = CsrOperator::new(matrix).expect("square operator");
+    let operator = CsrOperator::new(nullspace_guess::matrix()).expect("square operator");
     let mut workspace = MinresWorkspace::new(&backend, 2).expect("workspace");
     let policy = ConvergencePolicy::new(zero, zero, 1).expect("exact convergence");
 
@@ -312,14 +311,14 @@ where
         (zero, Termination::InitialResidual, 0, 1),
         (one, Termination::Converged, 1, 3),
     ] {
-        let rhs = Array1::from_shape_vec([2], vec![rhs0, zero]).expect("two entries");
-        for (value, expected) in [
-            (large, finite_exit),
-            (T::from_f64(f64::NAN), Termination::NonFinite),
-            (T::from_f64(f64::INFINITY), Termination::NonFinite),
-            (T::from_f64(f64::NEG_INFINITY), Termination::NonFinite),
-        ] {
-            let mut x = Array1::from_shape_vec([2], vec![zero, value]).expect("two entries");
+        let rhs = nullspace_guess::right_hand_side(rhs0);
+        for (value, finite) in nullspace_guess::hidden_entries(large) {
+            let expected = if finite {
+                finite_exit
+            } else {
+                Termination::NonFinite
+            };
+            let mut x = nullspace_guess::guess(value);
             let report =
                 Minres::solve_into(&backend, &operator, &rhs, &mut x, &mut workspace, policy)
                     .expect("valid dimensions");

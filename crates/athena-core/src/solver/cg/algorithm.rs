@@ -7,6 +7,7 @@ use crate::{
 };
 
 use super::super::dimension::validate_dimensions;
+use super::super::finite::require_finite_solution;
 use super::state::{CgState, ResidualState, Stage, curvature_termination};
 
 type ExecutionResult<B, T> = Result<T, SolveError<<B as KrylovBackend>::Error>>;
@@ -31,6 +32,11 @@ type ExecutionResult<B, T> = Result<T, SolveError<<B as KrylovBackend>::Error>>;
 /// already applied: [`SolveReport::operator_applications`] counts that
 /// abandoned product, [`SolveReport::iterations`] does not. The recurrence
 /// does not fix which of the two products reaches zero first.
+///
+/// Every converged exit checks the solution entries before it reports. A
+/// `NaN` or an infinity changes the termination to
+/// [`crate::Termination::NonFinite`], and the residual fields keep the values
+/// the exit measured. Budget and breakdown exits stay unchecked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cg<B>(PhantomData<fn() -> B>);
 
@@ -103,15 +109,20 @@ impl<B: KrylovBackend> Cg<B> {
         };
         execution.validate_dimensions(right_hand_side)?;
 
-        let residual = match execution.initialize_residual(right_hand_side)? {
-            Stage::Continue(residual) => residual,
-            Stage::Complete(report) => return Ok(report),
+        let report = match execution.initialize_residual(right_hand_side)? {
+            Stage::Continue(residual) => match execution.initialize_direction(residual)? {
+                Stage::Continue(state) => execution.iterate(state)?,
+                Stage::Complete(report) => report,
+            },
+            Stage::Complete(report) => report,
         };
-        let state = match execution.initialize_direction(residual)? {
-            Stage::Continue(state) => state,
-            Stage::Complete(report) => return Ok(report),
-        };
-        execution.iterate(state)
+        require_finite_solution(
+            execution.backend,
+            execution.solution,
+            &mut execution.workspace.residual,
+            &execution.workspace.residual_norm,
+            report,
+        )
     }
 }
 

@@ -186,28 +186,6 @@ where
         }))
     }
 
-    /// Under IEEE arithmetic, each entry of `x − x` is zero for a finite
-    /// operand and NaN for either infinity or NaN. Its norm cannot overflow
-    /// on a finite solution, even when squaring an entry of `x` would.
-    pub(super) fn solution_is_finite(&mut self) -> ExecutionResult<B, bool> {
-        let solution = self.backend.view(self.solution);
-        self.backend
-            .residual(
-                solution,
-                solution,
-                self.backend.view_mut(&mut self.workspace.seed_residual),
-            )
-            .map_err(SolveError::Backend)?;
-        let norm = self
-            .backend
-            .norm_l2_prepared(
-                &self.workspace.seed_norm,
-                self.backend.view(&self.workspace.seed_residual),
-            )
-            .map_err(SolveError::Backend)?;
-        Ok(norm == <B::Scalar as NumericElement>::ZERO)
-    }
-
     pub(super) fn iterate(
         &mut self,
         mut state: MinresState<B::Scalar>,
