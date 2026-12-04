@@ -1,5 +1,6 @@
 //! Schur RHS construction, coarse recovery, and true-residual reporting.
 
+use super::super::finite::require_finite_solution;
 use super::algorithm::DeflatedOperator;
 use crate::{
     Cg, CgWorkspace, ConvergencePolicy, DeflationSubspace, Identity, KrylovBackend, LinearOperator,
@@ -29,7 +30,21 @@ impl<B: KrylovBackend, O: LinearOperator<B>> Execution<'_, B, O> {
             .backend
             .allocate(dimension)
             .map_err(SolveError::Backend)?;
-        let initial = self.true_residual(&mut image, &mut residual)?;
+        let report = self.run(&mut image, &mut residual)?;
+        let norm = self
+            .backend
+            .prepare_norm_l2(self.backend.view(&residual))
+            .map_err(SolveError::Backend)?;
+        require_finite_solution(self.backend, self.solution, &mut residual, &norm, report)
+    }
+
+    fn run(
+        &mut self,
+        image: &mut B::Vector,
+        residual: &mut B::Vector,
+    ) -> Result<SolveReport<B::Scalar>, SolveError<B::Error>> {
+        let dimension = self.operator.dimension();
+        let initial = self.true_residual(image, residual)?;
         let rhs_norm = self
             .backend
             .norm_l2(self.backend.view(self.right_hand_side))
@@ -58,7 +73,7 @@ impl<B: KrylovBackend, O: LinearOperator<B>> Execution<'_, B, O> {
             .backend
             .allocate(dimension)
             .map_err(SolveError::Backend)?;
-        self.project_rhs(&residual, &mut image, &mut complement)?;
+        self.project_rhs(residual, image, &mut complement)?;
         let mut phase = self
             .backend
             .allocate(dimension)
@@ -74,8 +89,8 @@ impl<B: KrylovBackend, O: LinearOperator<B>> Execution<'_, B, O> {
             self.workspace,
             self.policy.with_absolute_threshold(threshold),
         )?;
-        self.recover(&phase, &residual, &mut image, &mut complement)?;
-        let final_residual = self.true_residual(&mut image, &mut residual)?;
+        self.recover(&phase, residual, image, &mut complement)?;
+        let final_residual = self.true_residual(image, residual)?;
         let termination = if !final_residual.is_finite() {
             Termination::NonFinite
         } else if final_residual <= threshold {

@@ -158,7 +158,7 @@ for exactly the first three.
 | `Diverged` | the residual exceeded its initial value by more than \\(\eta\\) |
 | `Breakdown` | a recurrence denominator was numerically zero |
 | `NonPositiveCurvature` | CG met a direction violating its SPD contract |
-| `NonFinite` | a residual or recurrence coefficient became non-finite |
+| `NonFinite` | a residual or recurrence coefficient became non-finite, or a solution entry was non-finite at a converged exit, which every solver checks before it reports `InitialResidual`, `Converged` or `NormalEquations` |
 
 None of these is an error in the `Result` sense. Which condition a legitimate
 solve reached is domain information the caller branches on, so it is returned in

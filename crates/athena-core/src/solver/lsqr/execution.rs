@@ -11,6 +11,7 @@ use crate::{
 };
 
 use super::super::dimension::validate_dimensions;
+use super::super::finite::require_finite_solution;
 use super::super::rotation::givens_with_radius;
 
 type ExecutionResult<B, T> = Result<T, SolveError<<B as KrylovBackend>::Error>>;
@@ -40,10 +41,17 @@ where
 {
     pub(super) fn run(mut self) -> Result<SolveReport<B::Scalar>, SolveError<B::Error>> {
         self.validate_dimensions()?;
-        match self.initialize()? {
-            Stage::Continue(state) => self.iterate(state),
-            Stage::Complete(report) => Ok(report),
-        }
+        let report = match self.initialize()? {
+            Stage::Continue(state) => self.iterate(state)?,
+            Stage::Complete(report) => report,
+        };
+        require_finite_solution(
+            self.backend,
+            self.solution,
+            &mut self.workspace.right,
+            &self.workspace.right_norm,
+            report,
+        )
     }
 
     fn validate_dimensions(&self) -> Result<(), SolveError<B::Error>> {

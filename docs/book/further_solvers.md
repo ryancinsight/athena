@@ -275,9 +275,9 @@ consistent system the threshold is then below the accuracy that rounding
 leaves, as for the `MaxIterations` exit above. Its threshold is built from
 \\(\\|r_0\\|\\) rather than \\(\\|b\\|\\), so the two agree when \\(x_0 = 0\\).
 Before returning `Converged` or `InitialResidual`, MINRES checks every
-solution component. A nonfinite component changes the termination to
-`NonFinite` and preserves the reported residual. Device tests exercise both the
-indefinite solve and this component check in
+solution component, as every solver here does. A nonfinite component
+changes the termination to `NonFinite` and preserves the reported residual.
+Device tests exercise both the indefinite solve and this component check in
 `athena-hephaestus/tests/solver_correctness.rs`.
 
 ### Chebyshev
