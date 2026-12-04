@@ -158,6 +158,22 @@ pub trait KrylovBackend {
 
     /// Execute a prepared native-precision Euclidean norm.
     ///
+    /// The result is the Euclidean norm of the vector when that norm is
+    /// finite and the vector is within the backend's length limit, computed
+    /// in the scalar type: an intermediate square that underflows or
+    /// overflows must not turn a representable norm into zero or infinity.
+    /// Solvers divide by this value and compare it with thresholds, so a norm
+    /// that loses its range ends a finite system `Converged` on the wrong
+    /// iterate or `NonFinite`.
+    ///
+    /// The Leto backend meets this guarantee up to Blue's length limit (ADR
+    /// 0006): its recompute path sums the entries of the largest unscaled
+    /// range without scaling, so `2^24` entries of `2^52` at `f32`, whose
+    /// norm `2^64` is finite, give infinity. The limit is `2^(emax - 2 big)`
+    /// entries of the largest unscaled magnitude `2^big`: `2^24` at `f32`
+    /// and `2^52` at `f64`. The Hephaestus backend delegates to
+    /// `hephaestus-wgpu` and is not yet covered.
+    ///
     /// A `NaN` entry gives a `NaN` norm and an infinite entry gives an
     /// infinite or `NaN` norm, as IEEE 754 arithmetic does. The finiteness
     /// check at converged solver exits relies on this propagation.
@@ -171,7 +187,8 @@ pub trait KrylovBackend {
         vector: Self::View<'_>,
     ) -> Result<Self::Scalar, Self::Error>;
 
-    /// Compute a one-shot native-precision Euclidean norm.
+    /// Compute a one-shot native-precision Euclidean norm with the range
+    /// guarantee of [`KrylovBackend::norm_l2_prepared`].
     ///
     /// # Errors
     ///

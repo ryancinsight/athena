@@ -15,6 +15,8 @@ use eunomia::{FloatElement, RealField};
 use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 
+#[path = "minres_contract/norm_scaling.rs"]
+mod norm_scaling;
 #[path = "common/nullspace_guess.rs"]
 mod nullspace_guess;
 #[path = "minres_contract/true_residual.rs"]
@@ -261,6 +263,15 @@ fn minres_reused_workspace_matches_fresh_workspace() {
 fn minres_workspace_reused_after_non_finite_solve_matches_fresh_workspace() {
     workspace_reuse::workspace_reused_after_non_finite_solve_matches_fresh_workspace::<f32>();
     workspace_reuse::workspace_reused_after_non_finite_solve_matches_fresh_workspace::<f64>();
+}
+
+/// `(2^k)^2` underflows to zero for `k < -75` at `f32` and `k < -537` at
+/// `f64`, and overflows for `k >= 64` and `k >= 512`; the exponents chosen
+/// lie beyond both limits while the solutions `2^-k` and `2^k` stay finite.
+#[test]
+fn minres_survives_norm_underflow_and_overflow() {
+    norm_scaling::survives_norm_underflow_and_overflow::<f32>(-92, 64);
+    norm_scaling::survives_norm_underflow_and_overflow::<f64>(-572, 512);
 }
 
 const F32_OVERFLOW_EXPONENTS: [i32; 4] = [-120, -60, 80, 20];
