@@ -148,7 +148,7 @@ fn chebyshev_reports_the_exact_singleton_spectrum_solution_on_device() {
 /// operation `k` and `τₖ` its tolerance (`ε` is `f32::EPSILON`):
 ///
 /// - host `+ - * / √`: `ε/2` (Rust `f32` docs: `roundTiesToEven`; `sqrt` is
-///   the rounded infinite-precision result; `eunomia` 0.12.1 enables `std` in
+///   the rounded infinite-precision result; `eunomia` 0.13.1 enables `std` in
 ///   this dependency graph, so its `sqrt` is `f32::sqrt`);
 /// - device `+ - *` and `fma`: `ε`. WGSL §15.7.4.1 calls these "correctly
 ///   rounded", which admits either neighbour of the exact result;
@@ -161,7 +161,7 @@ fn chebyshev_reports_the_exact_singleton_spectrum_solution_on_device() {
 /// WGSL sections are those of <https://www.w3.org/TR/WGSL/>
 /// (`#concrete-float-accuracy`, `#reassociation-and-fusion`).
 ///
-/// Exact, so unlisted: the CSR rows `0 + (±1)·v` (hephaestus-wgpu 0.30.0
+/// Exact, so unlisted: the CSR rows `0 + (±1)·v` (hephaestus-wgpu 0.35.0
 /// `application/sparse/spmv.rs:93-97`); `b - A·0`; `1² + 2² = 5`; `1·g` and
 /// `2·g` in the seed scale; every product with a zero start vector; the zero
 /// band entries of the first two rotated columns; `λ₁ = ‖r₀‖`; `β/β = 1` in

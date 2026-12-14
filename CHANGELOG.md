@@ -4,6 +4,20 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
+### Breaking
+
+- [major] athena-core 0.5.0 and athena-leto, athena-hephaestus and
+  athena-krylov 0.6.0 use Eunomia 0.13.1, Leto and Leto Ops 0.53.0 and
+  Hephaestus 0.35.0. The solver contracts are bounded by Eunomia's
+  `RealField`, the CPU adapter exposes Leto arrays and the accelerator
+  adapter exposes Hephaestus devices, so earlier provider versions are
+  distinct Rust types; update Athena and these providers together. The
+  Eunomia floor is 0.13.1 because 0.13.0 multiplies complex floats about
+  19 times slower. Athena's real-scalar solvers need no source change:
+  none uses the renamed `AbsoluteTolerance::ZERO`, integer element
+  division, `Complex` scalars or `UnitScalar`. The allocation tests use
+  Mnemosyne Memory 0.11.0 and Mnemosyne Arena 0.8.0.
+
 ### Fixed
 
 - [patch] MINRES checks that every solution entry is finite before reporting
