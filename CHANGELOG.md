@@ -18,6 +18,13 @@ All notable changes to Athena are documented in this file.
   division, `Complex` scalars or `UnitScalar`. The allocation tests use
   Mnemosyne Memory 0.11.0 and Mnemosyne Arena 0.8.0.
 
+### Changed
+
+- [patch] The lock resolves Moirai 0.12.1, which Hephaestus WGPU pulls in
+  for the accelerator tests. Moirai 0.12.1 moves onto Mnemosyne Memory 0.11,
+  so the graph carries a single Mnemosyne Memory 0.11 instead of 0.10.2
+  beside 0.11.0. Athena declares no Moirai requirement of its own.
+
 ### Fixed
 
 - [patch] MINRES checks that every solution entry is finite before reporting
