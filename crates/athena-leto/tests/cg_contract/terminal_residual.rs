@@ -1,8 +1,8 @@
 //! CG termination is decided by the original-system residual `b - A x`.
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver, IterationState, SolveReport,
-    Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver,
+    IterationState, RelativeTolerance, SolveReport, Termination,
 };
 use athena_leto::{BorrowedDenseOperator, Jacobi, LetoBackend};
 use eunomia::{NumericElement, RealField};
@@ -40,8 +40,13 @@ fn exact_identity_solution<T: RealScalar + RealField + core::fmt::Debug>() {
     for interval in [1, 2, 4] {
         let mut solution = Array1::zeros([3]);
         let mut workspace = CgWorkspace::new(&backend, 3).expect("valid host workspace");
-        let policy = ConvergencePolicy::with_check_interval(zero, zero, 4, interval)
-            .expect("zero tolerances and positive counts are valid");
+        let policy = ConvergencePolicy::with_check_interval(
+            AbsoluteTolerance::from_residual_units(zero),
+            RelativeTolerance::from_ratio(zero),
+            4,
+            interval,
+        )
+        .expect("zero tolerances and positive counts are valid");
         let mut trace = Trace(Vec::new());
         let report = Cg::solve_with_observer(
             &backend,
@@ -100,7 +105,13 @@ fn underflow_is_not_convergence<T: RealScalar + RealField + core::fmt::Debug>(ti
     let rhs = Array1::from_shape_vec([2], vec![one, zero]).expect("exact vector shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("valid workspace");
-    let policy = ConvergencePolicy::with_check_interval(zero, zero, 4, 4).expect("valid policy");
+    let policy = ConvergencePolicy::with_check_interval(
+        AbsoluteTolerance::from_residual_units(zero),
+        RelativeTolerance::from_ratio(zero),
+        4,
+        4,
+    )
+    .expect("valid policy");
     let mut trace = Trace(Vec::new());
     let report = Cg::solve_with_observer(
         &backend,
@@ -143,7 +154,12 @@ fn checked_original_system<T: RealScalar + RealField + core::fmt::Debug>() -> So
     let rhs = Array1::from_shape_vec([2], vec![one, one]).expect("exact vector shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("valid workspace");
-    let policy = ConvergencePolicy::new(zero, zero, 32).expect("valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(zero),
+        RelativeTolerance::from_ratio(zero),
+        32,
+    )
+    .expect("valid policy");
     let report = Cg::solve_into(
         &backend,
         &operator,
@@ -202,8 +218,13 @@ fn curvature_exit_reports_current_residual<T: RealScalar + RealField + core::fmt
         let rhs = Array1::from_shape_vec([2], vec![one, zero]).expect("exact vector shape");
         let mut solution = Array1::zeros([2]);
         let mut workspace = CgWorkspace::new(&backend, 2).expect("valid workspace");
-        let policy =
-            ConvergencePolicy::with_check_interval(zero, zero, 4, 4).expect("valid policy");
+        let policy = ConvergencePolicy::with_check_interval(
+            AbsoluteTolerance::from_residual_units(zero),
+            RelativeTolerance::from_ratio(zero),
+            4,
+            4,
+        )
+        .expect("valid policy");
         let mut trace = Trace(Vec::new());
         let report = Cg::solve_with_observer(
             &backend,

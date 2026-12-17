@@ -94,9 +94,10 @@ fn test_chebyshev_smoother() {
     let mut x = Array1::zeros([5]);
 
     let (eigen_min, eigen_max) = ChebyshevSmoother::estimate_eigenvalues(&matrix);
-    // Both bounds are the exact literals the estimator clamps through:
-    // 0.1 is the Gershgorin floor fallback, 4.0 is the dyadic row bound.
-    assert_eq!(eigen_min.to_bits(), 0.1_f64.to_bits());
+    // The diagonal scale of this tridiagonal is 2. The lower floor is the
+    // historical ratio 0.1 times that scale, and the upper bound is the
+    // dyadic Gershgorin radius 4, which already exceeds the unit-scale fallback.
+    assert_eq!(eigen_min.to_bits(), 0.2_f64.to_bits());
     assert_eq!(eigen_max.to_bits(), 4.0_f64.to_bits());
 
     let smoother = ChebyshevSmoother::new(eigen_min, eigen_max, 3);
@@ -110,4 +111,34 @@ fn test_chebyshev_smoother() {
     let alpha = rho_new / rho_old;
     let expected_first = alpha * b[0] / 2.0;
     assert!((x[0] - expected_first).abs() <= f64::EPSILON * 16.0);
+}
+
+#[test]
+fn chebyshev_bounds_scale_with_the_matrix() {
+    let matrix = create_test_matrix();
+    let (min_ref, max_ref) = ChebyshevSmoother::estimate_eigenvalues(&matrix);
+    for scale in [1.0e-8_f64, 1.0, 1.0e8] {
+        let mut values = matrix.values().to_vec();
+        for value in &mut values {
+            *value *= scale;
+        }
+        let scaled = CsrMatrix::from_parts(
+            values,
+            matrix.col_indices().to_vec(),
+            matrix.row_ptr().to_vec(),
+            matrix.nrows(),
+            matrix.ncols(),
+        )
+        .expect("invariant: scaled fixture keeps the CSR structure");
+        let (min_scaled, max_scaled) = ChebyshevSmoother::estimate_eigenvalues(&scaled);
+        let min_error = (min_scaled - min_ref * scale).abs();
+        let max_error = (max_scaled - max_ref * scale).abs();
+        let slack = 16.0 * f64::EPSILON * scale.max(1.0);
+        assert!(
+            min_error <= slack && max_error <= slack,
+            "scale {scale}: ({min_scaled}, {max_scaled}) vs ({}, {})",
+            min_ref * scale,
+            max_ref * scale
+        );
+    }
 }

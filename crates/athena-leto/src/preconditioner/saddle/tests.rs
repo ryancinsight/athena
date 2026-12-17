@@ -12,8 +12,11 @@ use leto::{Array1, LetoError};
 use leto_ops::CsrMatrix;
 
 use super::diagonal::DiagonalPreconditioner;
+use super::physics::{SaddlePhysics, VelocityComponentCount};
 use super::{BlockDiagonalPreconditioner, ComponentBlockPreconditioner, SimplePreconditioner};
 use crate::LetoBackend;
+use aequitas::systems::si::quantities::KinematicViscosity;
+use aequitas::systems::si::units::SquareMeterPerSecond;
 
 macro_rules! csr {
     ($t:ty, $values:expr, $cols:expr, $row_ptr:expr, $rows:expr, $cols_count:expr) => {
@@ -370,4 +373,97 @@ fn mismatched_lengths_reject_with_length_mismatch() {
         Err(other) => panic!("a length-3 rhs must reject as a length mismatch, got {other}"),
         Ok(()) => panic!("a length-3 rhs must be rejected"),
     }
+}
+
+fn diagonal_saddle(velocity: f64, pressure: f64) -> CsrMatrix<f64> {
+    csr!(f64, [velocity, pressure], [0usize, 1], [0usize, 1, 2], 2, 2)
+}
+
+fn applied(precond: &impl Preconditioner<LetoBackend<f64>>, residual: [f64; 2]) -> [f64; 2] {
+    let backend = LetoBackend::<f64>::default();
+    let rhs = Array1::from_shape_vec([2], residual.to_vec()).expect("invariant: rhs shape");
+    let mut out = Array1::zeros([2]);
+    Preconditioner::apply(precond, &backend, rhs.view(), out.view_mut())
+        .expect("invariant: shapes agree");
+    [out[0], out[1]]
+}
+
+#[test]
+fn compatibility_physics_matches_the_historical_block_diagonal() {
+    let matrix = diagonal_saddle(4.0, 2.0);
+    let historical =
+        BlockDiagonalPreconditioner::new(&matrix, 1, 1).expect("invariant: block split matches");
+    let typed =
+        BlockDiagonalPreconditioner::with_physics(&matrix, 1, 1, SaddlePhysics::compatibility())
+            .expect("invariant: block split matches");
+    let historical_action = applied(&historical, [1.0, 1.0]);
+    let typed_action = applied(&typed, [1.0, 1.0]);
+    assert_eq!(historical_action[0].to_bits(), typed_action[0].to_bits());
+    assert_eq!(historical_action[1].to_bits(), typed_action[1].to_bits());
+}
+
+#[test]
+fn viscosity_scales_the_pressure_schur_and_not_the_momentum_block() {
+    let matrix = diagonal_saddle(4.0, 2.0);
+    let viscosity = KinematicViscosity::<f64>::from_unit::<SquareMeterPerSecond>(2.0);
+    assert_eq!(viscosity.into_base().to_bits(), 2.0_f64.to_bits());
+    let physics = SaddlePhysics {
+        kinematic_viscosity: KinematicViscosity::from_unit::<SquareMeterPerSecond>(2.0),
+        pressure_mass_scale: aequitas::systems::si::quantities::Dimensionless::from_base(1.0),
+    };
+    let precond = BlockDiagonalPreconditioner::with_physics(&matrix, 1, 1, physics)
+        .expect("invariant: block split matches");
+    let [momentum, pressure] = applied(&precond, [1.0, 1.0]);
+    assert_eq!(momentum.to_bits(), 0.25_f64.to_bits());
+    assert_eq!(pressure.to_bits(), 0.25_f64.to_bits());
+}
+
+#[test]
+fn block_diagonal_inverse_is_invariant_under_matrix_rescaling() {
+    let reference = diagonal_saddle(4.0, 2.0);
+    let reference_precond =
+        BlockDiagonalPreconditioner::new(&reference, 1, 1).expect("invariant: block split matches");
+    let reference_action = applied(&reference_precond, [1.0, 1.0]);
+    for scale in [1.0e-20_f64, 1.0e-6, 1.0, 1.0e6, 1.0e20] {
+        let matrix = diagonal_saddle(4.0 * scale, 2.0 * scale);
+        let precond = BlockDiagonalPreconditioner::new(&matrix, 1, 1)
+            .expect("invariant: block split matches");
+        let action = applied(&precond, [1.0, 1.0]);
+        for (got, want) in action.iter().zip(reference_action) {
+            let expected = want / scale;
+            let slack = 16.0 * f64::EPSILON * expected.abs();
+            assert!(
+                (got - expected).abs() <= slack,
+                "scale {scale}: {got} vs {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_velocity_components_factor_a_planar_split() {
+    let matrix = csr!(
+        f64,
+        [2.0, 3.0, 4.0, 5.0, 6.0],
+        [0usize, 1, 2, 3, 4],
+        [0usize, 1, 2, 3, 4, 5],
+        5,
+        5
+    );
+    assert!(ComponentBlockPreconditioner::new(&matrix, 4, 1).is_err());
+    let precond = ComponentBlockPreconditioner::with_velocity_components(
+        &matrix,
+        4,
+        1,
+        VelocityComponentCount::new(2),
+    )
+    .expect("invariant: four velocity unknowns split into two components");
+    let backend = LetoBackend::<f64>::default();
+    let rhs =
+        Array1::from_shape_vec([5], vec![2.0, 3.0, 4.0, 5.0, 6.0]).expect("invariant: rhs shape");
+    let mut out = Array1::zeros([5]);
+    Preconditioner::apply(&precond, &backend, rhs.view(), out.view_mut())
+        .expect("invariant: shapes agree");
+    assert_eq!(out[0].to_bits(), 1.0_f64.to_bits());
+    assert_eq!(out[1].to_bits(), 1.0_f64.to_bits());
 }

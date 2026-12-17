@@ -6,8 +6,8 @@
 //! device and its operation bundles do.
 
 use athena_core::{
-    BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, ConvergencePolicy, Gmres, GmresWorkspace,
-    Identity, KrylovBackend, SolveError,
+    AbsoluteTolerance, BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, ConvergencePolicy, Gmres,
+    GmresWorkspace, Identity, KrylovBackend, RelativeTolerance, SolveError,
 };
 use athena_hephaestus::{CsrOperator, HephaestusBackend};
 use hephaestus_core::{ComputeDevice, HephaestusError};
@@ -58,7 +58,12 @@ fn nonsymmetric_operator(backend: &Backend) -> Operator {
 }
 
 fn policy() -> ConvergencePolicy<f32> {
-    ConvergencePolicy::new(1e-5, 1e-5, 32).expect("invariant: tolerance is finite and positive")
+    ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-5),
+        RelativeTolerance::from_ratio(1e-5),
+        32,
+    )
+    .expect("invariant: tolerance is finite and positive")
 }
 
 fn assert_solution(backend: &Backend, solution: &<Backend as KrylovBackend>::Vector) {

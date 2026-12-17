@@ -2,9 +2,9 @@
 //! An unavailable adapter fails these checks instead of silently skipping them.
 
 use athena_core::{
-    Cg, CgWorkspace, Chebyshev, ChebyshevWorkspace, ConvergencePolicy, DeflatedCg,
-    DeflationSubspace, Identity, KrylovBackend, Minres, MinresWorkspace, SpectralBounds,
-    Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, Chebyshev, ChebyshevWorkspace, ConvergencePolicy,
+    DeflatedCg, DeflationSubspace, Identity, KrylovBackend, Minres, MinresWorkspace,
+    RelativeTolerance, SpectralBounds, Termination,
 };
 use athena_hephaestus::{CsrOperator, HephaestusBackend};
 use hephaestus_core::ComputeDevice;
@@ -29,7 +29,13 @@ fn cg_checks_exact_convergence_between_device_residual_checks() {
     let rhs = backend.device().upload(&[2.0]).expect("upload");
     let mut solution = backend.allocate(1).expect("allocation");
     let mut workspace = CgWorkspace::new(&backend, 1).expect("workspace");
-    let policy = ConvergencePolicy::with_check_interval(0.0, 0.0, 4, 4).expect("valid policy");
+    let policy = ConvergencePolicy::with_check_interval(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        4,
+        4,
+    )
+    .expect("valid policy");
     let report = Cg::solve_into(
         &backend,
         &operator,
@@ -80,7 +86,12 @@ fn deflated_cg_recovers_noninvariant_coarse_coupling_on_device() {
     // Two-by-two Schur elimination has O(1) operations per component;
     // eight machine epsilons covers the rounded multiply/add/solve path.
     let tolerance = 8.0 * f32::EPSILON;
-    let policy = ConvergencePolicy::new(tolerance, 0.0, 2).expect("invariant: valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(tolerance),
+        RelativeTolerance::from_ratio(0.0),
+        2,
+    )
+    .expect("invariant: valid");
     let report = DeflatedCg::<Backend>::solve_into(
         &backend,
         &operator,
@@ -116,7 +127,12 @@ fn chebyshev_reports_the_exact_singleton_spectrum_solution_on_device() {
     let rhs = backend.device().upload(&[1.0]).expect("invariant: upload");
     let mut solution = backend.allocate(1).expect("invariant: allocation");
     let mut workspace = ChebyshevWorkspace::new(&backend, 1).expect("invariant: workspace");
-    let policy = ConvergencePolicy::new(f32::EPSILON, 0.0, 1).expect("invariant: valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f32::EPSILON),
+        RelativeTolerance::from_ratio(0.0),
+        1,
+    )
+    .expect("invariant: valid");
     let bounds = SpectralBounds::new(1.0, 1.0).expect("invariant: singleton spectrum");
     let report = Chebyshev::<Backend>::solve_into(
         &backend,
@@ -230,7 +246,12 @@ fn minres_solves_the_indefinite_oracle_on_device() {
     let mut solution = backend.allocate(2).expect("invariant: allocation");
     let mut workspace = MinresWorkspace::new(&backend, 2).expect("invariant: workspace");
     let bound = oracle_bound();
-    let policy = ConvergencePolicy::new(bound, bound, 3).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(bound),
+        RelativeTolerance::from_ratio(bound),
+        3,
+    )
+    .expect("invariant: valid policy");
     let report = Minres::<Backend>::solve_into(
         &backend,
         &operator,
@@ -311,7 +332,12 @@ fn minres_checks_nullspace_components_on_device() {
     )
     .expect("square sparse diagonal");
     let mut workspace = MinresWorkspace::new(&backend, 2).expect("workspace");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 1).expect("exact convergence");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        1,
+    )
+    .expect("exact convergence");
 
     // `Converged` recomputes `b - A x`, one operator application beyond the
     // seed and each step; `InitialResidual` stops after the seed.

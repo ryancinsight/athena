@@ -18,7 +18,8 @@
 //! host. Nothing under test names a device API.
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, KrylovBackend, Preconditioner, SolveReport,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, KrylovBackend, Preconditioner,
+    RelativeTolerance, SolveReport,
 };
 use athena_hephaestus::{CsrOperator, HephaestusBackend, Jacobi, inverse_diagonal_from_csr};
 use hephaestus_core::{ComputeDevice, HephaestusError};
@@ -351,7 +352,12 @@ fn graded_system() -> GradedSystem {
 }
 
 fn policy() -> ConvergencePolicy<f32> {
-    ConvergencePolicy::new(1e-5, 1e-5, 200).expect("invariant: tolerance is finite and positive")
+    ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-5),
+        RelativeTolerance::from_ratio(1e-5),
+        200,
+    )
+    .expect("invariant: tolerance is finite and positive")
 }
 
 /// Solve `system` with `preconditioner`, check the answer, and return the report.

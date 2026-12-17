@@ -31,7 +31,9 @@ use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 
 use super::diagonal::DiagonalPreconditioner;
-use super::matrix::{diagonal_epsilon, extract_block, get_diagonal};
+use super::matrix::{extract_block, get_diagonal};
+use super::physics::SaddlePhysics;
+use crate::preconditioner::scale::{diagonal_threshold, saddle_diagonal_tolerance};
 use crate::{LetoBackend, LetoBackendError};
 
 /// SIMPLE preconditioner with momentum-pressure coupling.
@@ -68,13 +70,40 @@ impl<T: RealField + Copy + RealScalar> SimplePreconditioner<T> {
         n_velocity: usize,
         n_pressure: usize,
     ) -> Result<Self, LetoBackendError> {
+        Self::with_physics(
+            matrix,
+            n_velocity,
+            n_pressure,
+            SaddlePhysics::compatibility(),
+        )
+    }
+
+    /// Create a SIMPLE preconditioner with an explicit viscosity and
+    /// pressure-mass scale.
+    ///
+    /// The assembled Schur diagonal `C − D diag(A)⁻¹ G` is multiplied by
+    /// `ν · s`. [`Self::new`] uses [`SaddlePhysics::compatibility`], whose
+    /// multiplier is one, so the diagonal is the historical value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LetoBackendError::LengthMismatch`] when the matrix order is
+    /// not `n_velocity + n_pressure`, and the leto block-extraction error
+    /// otherwise.
+    pub fn with_physics(
+        matrix: &CsrMatrix<T>,
+        n_velocity: usize,
+        n_pressure: usize,
+        physics: SaddlePhysics<T>,
+    ) -> Result<Self, LetoBackendError> {
         if matrix.nrows() != n_velocity + n_pressure {
             return Err(LetoBackendError::LengthMismatch {
                 left: matrix.nrows(),
                 right: n_velocity + n_pressure,
             });
         }
-        let eps = diagonal_epsilon();
+        let eps = diagonal_threshold(matrix, saddle_diagonal_tolerance());
+        let schur_scale = physics.schur_multiplier();
 
         // Momentum diagonal and its inverse.
         let mut momentum_diag = Array1::zeros([n_velocity]);
@@ -110,8 +139,9 @@ impl<T: RealField + Copy + RealScalar> SimplePreconditioner<T> {
                         divergence_value * momentum_inv.diag_inv()[velocity_index] * gradient_value;
                 }
             }
+            let scaled = s_ii * schur_scale;
             schur_diag_inv[index] = if NumericElement::abs(s_ii) > eps {
-                <T as NumericElement>::ONE / s_ii
+                <T as NumericElement>::ONE / scaled
             } else {
                 <T as NumericElement>::ONE
             };

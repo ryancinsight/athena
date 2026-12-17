@@ -1,6 +1,6 @@
 [package]
 name = "athena-core"
-version = "0.5.0"
+version = "0.6.0"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -10,6 +10,7 @@ publish.workspace = true
 description = "Backend-neutral operator, preconditioner, and convergence contracts for Athena"
 
 [dependencies]
+aequitas.workspace = true
 eunomia.workspace = true
 
 [lints]

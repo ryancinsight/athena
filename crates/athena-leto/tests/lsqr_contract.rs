@@ -1,8 +1,8 @@
 //! Value-semantic CPU conformance for LSQR.
 
 use athena_core::{
-    ConvergencePolicy, KrylovBackend, Lsqr, LsqrWorkspace, RectangularOperator, SolveError,
-    Termination,
+    AbsoluteTolerance, ConvergencePolicy, KrylovBackend, Lsqr, LsqrWorkspace, RectangularOperator,
+    RelativeTolerance, SolveError, Termination,
 };
 use athena_leto::{LetoBackend, RectangularCsrOperator};
 use eunomia::RealField;
@@ -40,8 +40,8 @@ fn vector<T: RealField>(values: &[f64]) -> Array1<T> {
 
 fn policy<T: RealField>(max_iterations: usize) -> ConvergencePolicy<T> {
     ConvergencePolicy::new(
-        T::from_f64(1024.0) * <T as RealField>::EPSILON,
-        T::from_f64(1024.0) * <T as RealField>::EPSILON,
+        AbsoluteTolerance::from_residual_units(T::from_f64(1024.0) * <T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(T::from_f64(1024.0) * <T as RealField>::EPSILON),
         max_iterations,
     )
     .expect("invariant: tolerance is finite and positive")
@@ -316,7 +316,12 @@ fn an_exhausted_budget_reports_max_iterations() {
     let mut solution = Array1::zeros([2]);
     let mut workspace =
         LsqrWorkspace::new(&backend, 4, 2).expect("invariant: host allocation succeeds");
-    let strict = ConvergencePolicy::new(1e-300_f64, 0.0, 1).expect("invariant: valid policy");
+    let strict = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-300_f64),
+        RelativeTolerance::from_ratio(0.0),
+        1,
+    )
+    .expect("invariant: valid policy");
 
     let report = Lsqr::<LetoBackend<f64>>::solve_into(
         &backend,

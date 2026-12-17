@@ -6,8 +6,9 @@
 //! small eigenvalues — finite termination, at `f32` and `f64`.
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, DeflatedCg, DeflatedOperator, DeflationSubspace,
-    DeflationSubspaceError, Identity, KrylovBackend, LinearOperator, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, DeflatedCg, DeflatedOperator,
+    DeflationSubspace, DeflationSubspaceError, Identity, KrylovBackend, LinearOperator,
+    RelativeTolerance, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::{FloatElement, RealField};
@@ -79,8 +80,12 @@ where
     // so the CG phase terminates in at most three iterations; the budget
     // carries one spare so the finite termination, not the cap, ends the
     // solve.
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 4)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        4,
+    )
+    .expect("invariant: tolerance is finite and positive");
 
     let report = DeflatedCg::<LetoBackend<T>>::solve_into(
         &backend,
@@ -197,8 +202,12 @@ where
     let rhs = first.clone();
     let subspace = DeflationSubspace::from_vectors(&backend, &operator, &[first])
         .expect("invariant: independent basis and invertible coarse matrix");
-    let policy = ConvergencePolicy::new(T::from_f64(8.0) * T::EPSILON, T::ZERO, 2)
-        .expect("invariant: rounding allowance for the two-by-two solve");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(T::from_f64(8.0) * T::EPSILON),
+        RelativeTolerance::from_ratio(T::ZERO),
+        2,
+    )
+    .expect("invariant: rounding allowance for the two-by-two solve");
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: allocation");
     for start in [[0.0, 0.0], [1.0, -1.0]] {
         let mut solution = Array1::from_shape_vec([2], start.map(T::from_f64).to_vec())
@@ -265,7 +274,12 @@ where
         })
         .collect();
     let tolerance = T::from_f64(32.0) * T::EPSILON;
-    let policy = ConvergencePolicy::new(tolerance, T::ZERO, 1).expect("invariant: valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(tolerance),
+        RelativeTolerance::from_ratio(T::ZERO),
+        1,
+    )
+    .expect("invariant: valid");
     let mut workspace = CgWorkspace::new(&backend, 3).expect("invariant: allocation");
     for width in 1..=3 {
         let subspace = DeflationSubspace::from_vectors(&backend, &operator, &candidates[..width])

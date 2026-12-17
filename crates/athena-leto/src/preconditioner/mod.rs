@@ -4,6 +4,7 @@ mod incomplete_lu;
 mod jacobi;
 mod multigrid;
 mod saddle;
+mod scale;
 mod successive_over_relaxation;
 mod triangular;
 
@@ -23,6 +24,6 @@ pub use multigrid::{
 };
 pub use saddle::{
     BlockDiagonalPreconditioner, ComponentBlockPattern, ComponentBlockPreconditioner,
-    SimplePreconditioner,
+    SaddlePhysics, SimplePreconditioner, VelocityComponentCount,
 };
 pub use successive_over_relaxation::SuccessiveOverRelaxation;

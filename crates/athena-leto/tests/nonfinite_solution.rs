@@ -7,9 +7,9 @@
 //! must end as it does for a zero guess when the entry is finite.
 
 use athena_core::{
-    BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, Chebyshev, ChebyshevWorkspace, ConvergencePolicy,
-    DeflatedCg, DeflationSubspace, Gmres, GmresWorkspace, Identity, Lsqr, LsqrWorkspace, Minres,
-    MinresWorkspace, SpectralBounds, Termination,
+    AbsoluteTolerance, BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, Chebyshev, ChebyshevWorkspace,
+    ConvergencePolicy, DeflatedCg, DeflationSubspace, Gmres, GmresWorkspace, Identity, Lsqr,
+    LsqrWorkspace, Minres, MinresWorkspace, RelativeTolerance, SpectralBounds, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend, RectangularCsrOperator};
 use eunomia::{FloatElement, RealField};
@@ -27,7 +27,12 @@ fn policy<T>() -> ConvergencePolicy<T>
 where
     T: RealScalar + RealField,
 {
-    ConvergencePolicy::new(T::from_f64(0.0), T::from_f64(0.0), 4).expect("exact convergence")
+    ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(T::from_f64(0.0)),
+        RelativeTolerance::from_ratio(T::from_f64(0.0)),
+        4,
+    )
+    .expect("exact convergence")
 }
 
 fn cg<T>(rhs: &Array1<T>, x: &mut Array1<T>) -> Termination

@@ -6,12 +6,47 @@
 //! enum. Jacobi snapshots the previous iterate and Chebyshev recomputes
 //! the residual. Each smoother serves both owned and borrowed operands.
 
-use super::scalars::diagonal_epsilon;
 use super::vector::Vector;
+use crate::preconditioner::scale::{diagonal_threshold, multigrid_diagonal_tolerance};
+use aequitas::systems::si::quantities::Dimensionless;
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 use std::ops::{Index, IndexMut};
+
+fn multigrid_absence<T>(matrix: &CsrMatrix<T>) -> T
+where
+    T: RealField + Copy + RealScalar,
+{
+    diagonal_threshold(matrix, multigrid_diagonal_tolerance())
+}
+
+/// Dimensionless fraction of the diagonal scale used as a Gershgorin floor.
+///
+/// At unit diagonal scale the historical absolute floors are `0.1` (lower)
+/// and `1` (upper fallback).
+fn chebyshev_lower_floor_ratio<T: FloatElement>() -> Dimensionless<T> {
+    Dimensionless::from_base(<T as FloatElement>::from_f64(0.1))
+}
+
+fn chebyshev_upper_fallback_ratio<T: FloatElement>() -> Dimensionless<T> {
+    Dimensionless::from_base(<T as FloatElement>::from_f64(1.0))
+}
+
+/// Half-width, as a fraction of the larger spectral bound, below which the
+/// Chebyshev recurrence treats the interval as a point. The historical
+/// absolute cutoff was `1e-10` at unit spectral scale.
+fn chebyshev_degenerate_width_ratio<T: FloatElement>() -> Dimensionless<T> {
+    Dimensionless::from_base(<T as FloatElement>::from_f64(1.0e-10))
+}
+
+fn ratio_on_scale<T: RealField + Copy>(ratio: Dimensionless<T>, scale: T) -> T {
+    if scale > <T as NumericElement>::ZERO {
+        *ratio.as_base() * scale
+    } else {
+        *ratio.as_base()
+    }
+}
 
 fn residual<T>(
     matrix: &CsrMatrix<T>,
@@ -62,6 +97,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> GaussSeidelSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
+        let absence = multigrid_absence(matrix);
         let offsets = matrix.row_ptr();
         let indices = matrix.col_indices();
         let values = matrix.values();
@@ -81,7 +117,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> GaussSeidelSmoother<T> {
                     }
                 }
 
-                if NumericElement::abs(diag) > diagonal_epsilon() {
+                if NumericElement::abs(diag) > absence {
                     let new_value = (b[i] - sum) / diag;
                     x[i] = x[i] + self.relaxation_factor * (new_value - x[i]);
                 }
@@ -130,6 +166,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SymmetricGaussSeidelSmooth
         let gs_forward = GaussSeidelSmoother::new(self.relaxation_factor);
         gs_forward.sweep(matrix, x, b, iterations);
 
+        let absence = multigrid_absence(matrix);
         // Backward sweep
         for _ in 0..iterations {
             for i in (0..matrix.nrows()).rev() {
@@ -146,7 +183,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SymmetricGaussSeidelSmooth
                     }
                 }
 
-                if NumericElement::abs(diag) > diagonal_epsilon() {
+                if NumericElement::abs(diag) > absence {
                     let new_value = (b[i] - sum) / diag;
                     x[i] = x[i] + self.relaxation_factor * (new_value - x[i]);
                 }
@@ -191,6 +228,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> JacobiSmoother<T> {
         let indices = matrix.col_indices();
         let values = matrix.values();
 
+        let absence = multigrid_absence(matrix);
         let mut x_old = vec![<T as NumericElement>::ZERO; x.len()];
 
         for _ in 0..iterations {
@@ -210,7 +248,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> JacobiSmoother<T> {
                     }
                 }
 
-                if NumericElement::abs(diag) > diagonal_epsilon() {
+                if NumericElement::abs(diag) > absence {
                     let new_value = (b[i] - sum) / diag;
                     x[i] = x_old[i] + self.relaxation_factor * (new_value - x_old[i]);
                 }
@@ -251,6 +289,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SORSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
+        let absence = multigrid_absence(matrix);
         let offsets = matrix.row_ptr();
         let indices = matrix.col_indices();
         let values = matrix.values();
@@ -270,7 +309,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SORSmoother<T> {
                     }
                 }
 
-                if NumericElement::abs(diag) > diagonal_epsilon() {
+                if NumericElement::abs(diag) > absence {
                     let new_value = (b[i] - sum) / diag;
                     x[i] = x[i] + self.relaxation_factor * (new_value - x[i]);
                 }
@@ -297,10 +336,23 @@ impl<T: RealField + Copy + FloatElement + RealScalar> ChebyshevSmoother<T> {
         }
     }
 
-    /// Estimate eigenvalue bounds using Gershgorin circle theorem
+    /// Estimate eigenvalue bounds using Gershgorin circle theorem.
+    ///
+    /// The lower floor and the upper fallback are dimensionless fractions of
+    /// the maximum absolute diagonal. An empty matrix has no diagonal scale;
+    /// it keeps the historical sentinel `(1e6, 1)`.
     #[must_use]
     pub fn estimate_eigenvalues(matrix: &CsrMatrix<T>) -> (T, T) {
-        let mut min_eigen: T = <T as FloatElement>::from_f64(1e6);
+        if matrix.nrows() == 0 {
+            return (
+                <T as FloatElement>::from_f64(1.0e6),
+                <T as FloatElement>::from_f64(1.0),
+            );
+        }
+        let diagonal_scale = crate::preconditioner::scale::csr_matrix_scale(matrix).max_abs();
+        let lower_floor = ratio_on_scale(chebyshev_lower_floor_ratio(), diagonal_scale);
+        let upper_fallback = ratio_on_scale(chebyshev_upper_fallback_ratio(), diagonal_scale);
+        let mut min_eigen: Option<T> = None;
         let mut max_eigen = <T as NumericElement>::ZERO;
 
         let offsets = matrix.row_ptr();
@@ -308,7 +360,6 @@ impl<T: RealField + Copy + FloatElement + RealScalar> ChebyshevSmoother<T> {
         let values = matrix.values();
 
         for i in 0..matrix.nrows().min(100) {
-            // Check more rows for better estimate
             let mut row_sum = <T as NumericElement>::ZERO;
             let mut diag = <T as NumericElement>::ZERO;
 
@@ -322,21 +373,25 @@ impl<T: RealField + Copy + FloatElement + RealScalar> ChebyshevSmoother<T> {
                 }
             }
 
-            // Gershgorin discs: [diag - sum, diag + sum]
+            // Gershgorin discs: [diag - sum, diag + sum]. A non-positive
+            // lower edge is replaced by the scale-relative floor.
             let lower = if diag > row_sum {
                 diag - row_sum
             } else {
-                <T as FloatElement>::from_f64(0.1)
+                lower_floor
             };
             let upper = diag + row_sum;
 
-            min_eigen = min_eigen.min_scalar(lower);
+            min_eigen = Some(match min_eigen {
+                Some(current) => current.min_scalar(lower),
+                None => lower,
+            });
             max_eigen = max_eigen.max_scalar(upper);
         }
 
         (
-            min_eigen.max_scalar(<T as FloatElement>::from_f64(0.1)),
-            max_eigen.max_scalar(<T as FloatElement>::from_f64(1.0)),
+            min_eigen.unwrap_or(lower_floor).max_scalar(lower_floor),
+            max_eigen.max_scalar(upper_fallback),
         )
     }
 }
@@ -360,11 +415,15 @@ impl<T: RealField + Copy + FloatElement + RealScalar> ChebyshevSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
+        let absence = multigrid_absence(matrix);
         let theta =
             (self.eigenvalues_max + self.eigenvalues_min) / <T as FloatElement>::from_f64(2.0);
         let delta =
             (self.eigenvalues_max - self.eigenvalues_min) / <T as FloatElement>::from_f64(2.0);
-        let sigma = if NumericElement::abs(delta) < <T as FloatElement>::from_f64(1e-10) {
+        let spectral_scale = NumericElement::abs(self.eigenvalues_max)
+            .max_scalar(NumericElement::abs(self.eigenvalues_min));
+        let degenerate = ratio_on_scale(chebyshev_degenerate_width_ratio(), spectral_scale);
+        let sigma = if NumericElement::abs(delta) < degenerate {
             <T as NumericElement>::ZERO
         } else {
             theta / delta
@@ -402,7 +461,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> ChebyshevSmoother<T> {
                     }
                 }
 
-                if NumericElement::abs(diag) > diagonal_epsilon() {
+                if NumericElement::abs(diag) > absence {
                     x[i] += alpha * r[i] / diag;
                 }
             }

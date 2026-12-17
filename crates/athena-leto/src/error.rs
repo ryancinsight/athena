@@ -49,6 +49,8 @@ pub enum LetoBackendError {
         /// Requested lattice width.
         grid: usize,
     },
+    /// A grid spacing was non-positive or non-finite.
+    InvalidSpacing,
 }
 
 impl From<leto::LetoError> for LetoBackendError {
@@ -87,6 +89,7 @@ impl fmt::Display for LetoBackendError {
                 formatter,
                 "stencil grid of {grid} x {grid} unknowns exceeds the addressable range"
             ),
+            Self::InvalidSpacing => formatter.write_str("grid spacing must be finite and positive"),
         }
     }
 }

@@ -1,8 +1,8 @@
 //! Value-semantic CPU conformance for right-preconditioned `BiCGSTAB`.
 
 use athena_core::{
-    BiCgStab, BiCgStabWorkspace, ConvergencePolicy, Identity, KrylovBackend, LinearOperator,
-    SolveError, Termination,
+    AbsoluteTolerance, BiCgStab, BiCgStabWorkspace, ConvergencePolicy, Identity, KrylovBackend,
+    LinearOperator, RelativeTolerance, SolveError, Termination,
 };
 use athena_leto::{CsrOperator, Jacobi, LetoBackend};
 use eunomia::{FloatElement, RealField};
@@ -75,8 +75,8 @@ fn vector<T: RealField>(values: &[f64]) -> Array1<T> {
 
 fn policy<T: RealField>(max_iterations: usize) -> ConvergencePolicy<T> {
     ConvergencePolicy::new(
-        T::from_f64(256.0) * <T as RealField>::EPSILON,
-        T::from_f64(256.0) * <T as RealField>::EPSILON,
+        AbsoluteTolerance::from_residual_units(T::from_f64(256.0) * <T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(T::from_f64(256.0) * <T as RealField>::EPSILON),
         max_iterations,
     )
     .expect("invariant: tolerance is finite and positive")
@@ -267,7 +267,12 @@ fn an_exhausted_budget_reports_max_iterations() {
     let mut solution = Array1::zeros([32]);
     let mut workspace =
         BiCgStabWorkspace::new(&backend, 32).expect("invariant: host allocation succeeds");
-    let strict = ConvergencePolicy::new(1e-300_f64, 0.0, 1).expect("invariant: valid policy");
+    let strict = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-300_f64),
+        RelativeTolerance::from_ratio(0.0),
+        1,
+    )
+    .expect("invariant: valid policy");
 
     let report = BiCgStab::<LetoBackend<f64>>::solve_into(
         &backend,

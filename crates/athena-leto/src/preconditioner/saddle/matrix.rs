@@ -8,6 +8,8 @@ use eunomia::{FloatElement, NumericElement, RealField};
 use leto::{LetoError, Result};
 use leto_ops::{CsrMatrix, RealScalar, Scalar as LetoScalar};
 
+use crate::preconditioner::scale::{diagonal_threshold, saddle_diagonal_tolerance};
+
 /// Add provider-pivot-scale diagonal entries to structurally empty or
 /// numerically zero preconditioner rows.
 ///
@@ -25,6 +27,7 @@ where
 {
     let rows = matrix.nrows();
     let pivot_scale = <T as FloatElement>::from_f64(pivot_tolerance);
+    let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
     let mut row_ptr = Vec::with_capacity(rows + 1);
     let mut col_indices = Vec::new();
     let mut values = Vec::new();
@@ -46,10 +49,10 @@ where
             entries.push((column, value));
         }
 
-        if NumericElement::abs(diagonal) <= diagonal_epsilon() {
+        if NumericElement::abs(diagonal) <= absence {
             let mut regularization = row_scale * pivot_scale;
-            if regularization < diagonal_epsilon() {
-                regularization = diagonal_epsilon();
+            if regularization < absence {
+                regularization = absence;
             }
             entries.push((row_index, regularization));
             entries.sort_unstable_by_key(|&(column, _)| column);
@@ -110,15 +113,6 @@ pub(super) fn extract_block<T: RealScalar>(
         row_ptr.push(values.len());
     }
     CsrMatrix::from_parts(values, col_indices, row_ptr, block_rows, columns)
-}
-
-/// The scale below which a diagonal counts as absent.
-///
-/// The saddle systems this family serves assemble entries whose smallest
-/// physical scale is O(1); a double-precision diagonal below `1e-14` is
-/// structural absence or cancellation, not data.
-pub(super) fn diagonal_epsilon<T: FloatElement>() -> T {
-    <T as FloatElement>::from_f64(1e-14)
 }
 
 /// Convert a count to the scalar type.

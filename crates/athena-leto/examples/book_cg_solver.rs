@@ -19,7 +19,8 @@ extern crate leto;
 extern crate leto_ops;
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, KrylovBackend, LinearOperator, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, KrylovBackend, LinearOperator,
+    RelativeTolerance, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use leto::Array1;
@@ -62,8 +63,12 @@ fn main() {
     println!("b = {:?}", b.as_slice().expect("contiguous"));
 
     // Solve A × x = b with CG.
-    let policy = ConvergencePolicy::<f64>::new(256.0 * f64::EPSILON, 256.0 * f64::EPSILON, 200)
-        .expect("valid policy");
+    let policy = ConvergencePolicy::<f64>::new(
+        AbsoluteTolerance::from_residual_units(256.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(256.0 * f64::EPSILON),
+        200,
+    )
+    .expect("valid policy");
     let mut solution = Array1::zeros([n]);
     let mut workspace = CgWorkspace::new(&backend, n).expect("workspace allocation");
 

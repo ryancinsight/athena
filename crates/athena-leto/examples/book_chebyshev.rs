@@ -13,7 +13,10 @@ extern crate athena_leto;
 extern crate leto;
 extern crate leto_ops;
 
-use athena_core::{Chebyshev, ChebyshevWorkspace, ConvergencePolicy, SpectralBounds, Termination};
+use athena_core::{
+    AbsoluteTolerance, Chebyshev, ChebyshevWorkspace, ConvergencePolicy, RelativeTolerance,
+    SpectralBounds, Termination,
+};
 use athena_leto::{CsrOperator, LetoBackend};
 use leto::Array1;
 use leto_ops::CsrMatrix;
@@ -64,8 +67,12 @@ fn main() {
     // is `k·acosh(μ) ≥ ln(2/ε)`. For `ε = 2^-52` the right side is about 36.74
     // and `acosh(7/3)` is about 1.491, so `k ≥ 24.64`, that is `k = 25`; the
     // budget of 28 covers it.
-    let policy = ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 28)
-        .expect("tolerances are finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        28,
+    )
+    .expect("tolerances are finite and positive");
 
     let report = Chebyshev::<LetoBackend<f64>>::solve_into(
         &backend,

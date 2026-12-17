@@ -1,7 +1,10 @@
 //! Workspace reuse for MINRES: a solve on a workspace that an earlier solve
 //! left behind must equal a solve on a fresh workspace.
 
-use athena_core::{ConvergencePolicy, Minres, MinresWorkspace, SolveReport, Termination};
+use athena_core::{
+    AbsoluteTolerance, ConvergencePolicy, Minres, MinresWorkspace, RelativeTolerance, SolveReport,
+    Termination,
+};
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto::Array1;
@@ -25,8 +28,12 @@ where
     let right_hand_side = Array1::from_shape_vec([2], vec![T::from_f64(1.0), T::from_f64(2.0)])
         .expect("invariant: vector shape is exact");
     let mut solution = Array1::zeros([2]);
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 3)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        3,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
         &operator,
@@ -107,8 +114,12 @@ where
     let right_hand_side = Array1::from_shape_vec([2], vec![T::from_f64(1.0), T::from_f64(2.0)])
         .expect("invariant: vector shape is exact");
     let mut solution = Array1::zeros([2]);
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 3)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        3,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
         &operator,
@@ -188,8 +199,12 @@ where
     )
     .expect("invariant: vector shape is exact");
     let mut solution = Array1::zeros([3]);
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 3)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        3,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
         &operator,

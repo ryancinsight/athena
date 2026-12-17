@@ -13,7 +13,9 @@ use eunomia::{NumericElement, RealField};
 use leto::Array1;
 use leto_ops::{CsrMatrix, RealScalar};
 
-use super::matrix::{diagonal_epsilon, from_usize, get_diagonal};
+use super::matrix::{from_usize, get_diagonal};
+use super::physics::SaddlePhysics;
+use crate::preconditioner::scale::{diagonal_threshold, saddle_diagonal_tolerance};
 use crate::{LetoBackend, LetoBackendError};
 
 /// Simple diagonal preconditioner (Jacobi with a tolerant fallback).
@@ -32,10 +34,11 @@ impl<T: RealField + RealScalar> DiagonalPreconditioner<T> {
     /// handles at the assembled-matrix level.
     pub(super) fn new(matrix: &CsrMatrix<T>) -> Self {
         let rows = matrix.nrows();
+        let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
         let mut diag_inv = Array1::zeros([rows]);
         for index in 0..rows {
             let d = get_diagonal(matrix, index);
-            diag_inv[index] = if NumericElement::abs(d) > diagonal_epsilon() {
+            diag_inv[index] = if NumericElement::abs(d) > absence {
                 <T as NumericElement>::ONE / d
             } else {
                 <T as NumericElement>::ONE
@@ -62,6 +65,7 @@ pub(super) fn lumped_pressure_preconditioner<T: RealField + Copy + RealScalar>(
     matrix: &CsrMatrix<T>,
 ) -> DiagonalPreconditioner<T> {
     let rows = matrix.nrows();
+    let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
     let mut diag_inv = Array1::zeros([rows]);
     for row_index in 0..rows {
         let row_sum = matrix
@@ -70,12 +74,12 @@ pub(super) fn lumped_pressure_preconditioner<T: RealField + Copy + RealScalar>(
             .iter()
             .copied()
             .fold(<T as NumericElement>::ZERO, |sum, value| sum + value);
-        let scale = if NumericElement::abs(row_sum) > diagonal_epsilon() {
+        let scale = if NumericElement::abs(row_sum) > absence {
             row_sum
         } else {
             get_diagonal(matrix, row_index)
         };
-        diag_inv[row_index] = if NumericElement::abs(scale) > diagonal_epsilon() {
+        diag_inv[row_index] = if NumericElement::abs(scale) > absence {
             <T as NumericElement>::ONE / scale
         } else {
             <T as NumericElement>::ONE
@@ -147,6 +151,30 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
         n_velocity: usize,
         n_pressure: usize,
     ) -> Result<Self, LetoBackendError> {
+        Self::with_physics(
+            matrix,
+            n_velocity,
+            n_pressure,
+            SaddlePhysics::compatibility(),
+        )
+    }
+
+    /// Create a block diagonal preconditioner with an explicit viscosity and
+    /// pressure-mass scale.
+    ///
+    /// [`Self::new`] passes [`SaddlePhysics::compatibility`], whose Schur
+    /// multiplier is one, so it builds the historical preconditioner.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LetoBackendError::LengthMismatch`] when the matrix order is
+    /// not `n_velocity + n_pressure`.
+    pub fn with_physics(
+        matrix: &CsrMatrix<T>,
+        n_velocity: usize,
+        n_pressure: usize,
+        physics: SaddlePhysics<T>,
+    ) -> Result<Self, LetoBackendError> {
         if matrix.nrows() != n_velocity + n_pressure {
             return Err(LetoBackendError::LengthMismatch {
                 left: matrix.nrows(),
@@ -154,11 +182,12 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
             });
         }
 
+        let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
         // Momentum block diagonal (A block)
         let mut momentum_diag = Array1::zeros([n_velocity]);
         for index in 0..n_velocity {
             let d = get_diagonal(matrix, index);
-            momentum_diag[index] = if NumericElement::abs(d) > diagonal_epsilon() {
+            momentum_diag[index] = if NumericElement::abs(d) > absence {
                 d
             } else {
                 <T as NumericElement>::ONE
@@ -166,8 +195,12 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
         }
 
         // Approximate the Schur complement with the viscosity-scaled pressure
-        // mass matrix: M_p_ii ≈ Σ_j |M_p_ij| (row-sum lumping).
+        // mass matrix: M_p_ii ≈ Σ_j |M_p_ij| (row-sum lumping), then
+        // S_ii ≈ ν · s · M_p_ii. The multiplier is one for the compatibility
+        // physics, which leaves the lumped row-sum unchanged.
+        let schur_scale = physics.schur_multiplier();
         let mut pressure_diag = Array1::zeros([n_pressure]);
+        let mut pressure_present = vec![false; n_pressure];
         for index in 0..n_pressure {
             let row = matrix.row(n_velocity + index);
             let mut row_sum = <T as NumericElement>::ZERO;
@@ -176,15 +209,15 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
                     row_sum += NumericElement::abs(value);
                 }
             }
-            if row_sum > diagonal_epsilon() {
-                pressure_diag[index] = row_sum;
+            let (unscaled, present) = if row_sum > absence {
+                (row_sum, true)
             } else {
                 // Fallback: viscosity-based scaling from the momentum block.
                 let mut sum = <T as NumericElement>::ZERO;
                 let mut count = 0usize;
                 for idx in 0..n_velocity {
                     let value = NumericElement::abs(momentum_diag[idx]);
-                    if value > diagonal_epsilon() {
+                    if value > absence {
                         sum += value;
                         count += 1;
                     }
@@ -194,14 +227,21 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
                 } else {
                     sum / from_usize(count)
                 };
-                pressure_diag[index] = avg_momentum_diag;
-            }
+                let present = NumericElement::abs(avg_momentum_diag) > absence;
+                (avg_momentum_diag, present)
+            };
+            pressure_present[index] = present;
+            pressure_diag[index] = if present {
+                unscaled * schur_scale
+            } else {
+                unscaled
+            };
         }
 
         let mut momentum_diag_inv = Array1::zeros([n_velocity]);
         for idx in 0..n_velocity {
             let d = momentum_diag[idx];
-            momentum_diag_inv[idx] = if NumericElement::abs(d) > diagonal_epsilon() {
+            momentum_diag_inv[idx] = if NumericElement::abs(d) > absence {
                 <T as NumericElement>::ONE / d
             } else {
                 <T as NumericElement>::ONE
@@ -211,7 +251,7 @@ impl<T: RealField + Copy + RealScalar> BlockDiagonalPreconditioner<T> {
         let mut pressure_diag_inv = Array1::zeros([n_pressure]);
         for idx in 0..n_pressure {
             let d = pressure_diag[idx];
-            pressure_diag_inv[idx] = if NumericElement::abs(d) > diagonal_epsilon() {
+            pressure_diag_inv[idx] = if pressure_present[idx] {
                 <T as NumericElement>::ONE / d
             } else {
                 <T as NumericElement>::ONE

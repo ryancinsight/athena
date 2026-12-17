@@ -21,14 +21,30 @@ use leto_ops::{
 };
 
 use super::diagonal::{DiagonalPreconditioner, lumped_pressure_preconditioner};
-use super::matrix::{RowBuilder, diagonal_epsilon, stabilize_preconditioner_diagonal};
+use super::matrix::{RowBuilder, stabilize_preconditioner_diagonal};
+use super::physics::VelocityComponentCount;
 use super::simple::SimplePreconditioner;
+use crate::preconditioner::scale::{diagonal_threshold, saddle_diagonal_tolerance};
 use crate::{LetoBackend, LetoBackendError};
 
-/// Number of velocity components in the three-dimensional Taylor–Hood system.
-pub(crate) const VELOCITY_COMPONENTS: usize = 3;
+fn component_split(
+    n_velocity: usize,
+    components: VelocityComponentCount,
+) -> Result<(usize, usize), LetoBackendError> {
+    let velocity_components = components.get();
+    if velocity_components == 0
+        || n_velocity == 0
+        || !n_velocity.is_multiple_of(velocity_components)
+    {
+        return Err(LetoError::InvalidInput(format!(
+            "velocity DOF count {n_velocity} is not divisible by {velocity_components}"
+        ))
+        .into());
+    }
+    Ok((velocity_components, n_velocity / velocity_components))
+}
 
-/// Component-block sparse-LU preconditioner for a three-dimensional saddle
+/// Component-block sparse-LU preconditioner for a component-major saddle
 /// system.
 pub struct ComponentBlockPreconditioner<T: RealField + RealScalar> {
     momentum_blocks: Vec<OwnedNumericLu<T>>,
@@ -47,6 +63,7 @@ enum PressureBlock<T: RealField + RealScalar> {
 #[derive(Debug, Clone)]
 pub struct ComponentBlockPattern {
     component_size: usize,
+    velocity_components: usize,
     n_velocity: usize,
     n_pressure: usize,
     row_ptr: Vec<usize>,
@@ -62,8 +79,10 @@ impl ComponentBlockPattern {
         matrix: &CsrMatrix<T>,
         n_velocity: usize,
         n_pressure: usize,
+        components: VelocityComponentCount,
     ) -> bool {
-        self.component_size * VELOCITY_COMPONENTS == n_velocity
+        self.velocity_components == components.get()
+            && self.component_size * components.get() == n_velocity
             && self.n_velocity == n_velocity
             && self.n_pressure == n_pressure
             && self.row_ptr == matrix.row_ptr()
@@ -87,7 +106,36 @@ where
         n_velocity: usize,
         n_pressure: usize,
     ) -> Result<Self, LetoBackendError> {
-        Self::new_with_symbols(matrix, n_velocity, n_pressure, None)
+        Self::with_velocity_components(
+            matrix,
+            n_velocity,
+            n_pressure,
+            VelocityComponentCount::three_dimensional(),
+        )
+    }
+
+    /// Factor velocity blocks for `components` component-major unknowns.
+    ///
+    /// [`Self::new`] uses three components, the historical Taylor–Hood count.
+    /// A two-dimensional problem passes [`VelocityComponentCount::new`]`(2)`.
+    /// Passing a bare count where this newtype is required does not compile:
+    ///
+    /// ```compile_fail
+    /// use athena_leto::VelocityComponentCount;
+    /// fn takes(components: VelocityComponentCount) {}
+    /// takes(2usize);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::new`]. A component count of zero is rejected.
+    pub fn with_velocity_components(
+        matrix: &CsrMatrix<T>,
+        n_velocity: usize,
+        n_pressure: usize,
+        components: VelocityComponentCount,
+    ) -> Result<Self, LetoBackendError> {
+        Self::new_with_symbols(matrix, n_velocity, n_pressure, components, None)
             .map(|(preconditioner, _)| preconditioner)
     }
 
@@ -102,19 +150,41 @@ where
         n_pressure: usize,
         cache: &mut Option<ComponentBlockPattern>,
     ) -> Result<Self, LetoBackendError> {
+        Self::with_velocity_components_cache(
+            matrix,
+            n_velocity,
+            n_pressure,
+            VelocityComponentCount::three_dimensional(),
+            cache,
+        )
+    }
+
+    /// [`Self::new_with_cache`] for an explicit component count.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::new`].
+    pub fn with_velocity_components_cache(
+        matrix: &CsrMatrix<T>,
+        n_velocity: usize,
+        n_pressure: usize,
+        components: VelocityComponentCount,
+        cache: &mut Option<ComponentBlockPattern>,
+    ) -> Result<Self, LetoBackendError> {
         let cache_matches = cache
             .as_ref()
-            .is_some_and(|pattern| pattern.matches(matrix, n_velocity, n_pressure));
+            .is_some_and(|pattern| pattern.matches(matrix, n_velocity, n_pressure, components));
         let (preconditioner, symbols) = {
             let cached_symbols = cache
                 .as_ref()
                 .filter(|_| cache_matches)
                 .map(|pattern| pattern.symbols.as_slice());
-            Self::new_with_symbols(matrix, n_velocity, n_pressure, cached_symbols)?
+            Self::new_with_symbols(matrix, n_velocity, n_pressure, components, cached_symbols)?
         };
         if !cache_matches {
             *cache = Some(ComponentBlockPattern {
-                component_size: n_velocity / VELOCITY_COMPONENTS,
+                component_size: n_velocity / components.get(),
+                velocity_components: components.get(),
                 n_velocity,
                 n_pressure,
                 row_ptr: matrix.row_ptr().to_vec(),
@@ -129,6 +199,7 @@ where
         matrix: &CsrMatrix<T>,
         n_velocity: usize,
         n_pressure: usize,
+        components: VelocityComponentCount,
         cached_symbols: Option<&[SymbolicLu]>,
     ) -> Result<(Self, Vec<SymbolicLu>), LetoBackendError> {
         if matrix.nrows() != n_velocity + n_pressure {
@@ -137,18 +208,12 @@ where
                 right: n_velocity + n_pressure,
             });
         }
-        if n_velocity == 0 || !n_velocity.is_multiple_of(VELOCITY_COMPONENTS) {
-            return Err(LetoError::InvalidInput(format!(
-                "velocity DOF count {n_velocity} is not divisible by {VELOCITY_COMPONENTS}"
-            ))
-            .into());
-        }
+        let (velocity_components, component_size) = component_split(n_velocity, components)?;
+        let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
+        let mut momentum_blocks = Vec::with_capacity(velocity_components);
+        let mut symbols = Vec::with_capacity(velocity_components);
 
-        let component_size = n_velocity / VELOCITY_COMPONENTS;
-        let mut momentum_blocks = Vec::with_capacity(VELOCITY_COMPONENTS);
-        let mut symbols = Vec::with_capacity(VELOCITY_COMPONENTS);
-
-        for component in 0..VELOCITY_COMPONENTS {
+        for component in 0..velocity_components {
             let offset = component * component_size;
             let mut block = RowBuilder::new(component_size, component_size);
             for local_row in 0..component_size {
@@ -160,7 +225,7 @@ where
                     }
                     let column_component = global_col / component_size;
                     if column_component != component {
-                        if NumericElement::abs(value) > diagonal_epsilon() {
+                        if NumericElement::abs(value) > absence {
                             return Err(LetoError::InvalidInput(format!(
                                 "velocity component coupling ({global_row}, {global_col}) \
                                  is not supported by component-block preconditioning"

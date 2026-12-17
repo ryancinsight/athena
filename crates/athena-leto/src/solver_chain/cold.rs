@@ -10,7 +10,7 @@ use std::fmt::Debug;
 
 use crate::{
     AMGConfig, AlgebraicMultigrid, BlockDiagonalPreconditioner, ComponentBlockPreconditioner,
-    IncompleteLu, LetoBackendError, SimplePreconditioner,
+    IncompleteLu, LetoBackendError, SaddlePhysics, SimplePreconditioner, VelocityComponentCount,
 };
 
 impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<T> {
@@ -21,9 +21,32 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
     pub fn new(policy: ConvergencePolicy<T>) -> Self {
         Self {
             policy,
+            saddle_physics: SaddlePhysics::compatibility(),
+            velocity_components: VelocityComponentCount::three_dimensional(),
             direct_threshold: 2_048,
             krylov_restart: 100,
         }
+    }
+
+    /// Override the Schur viscosity and pressure-mass scale.
+    ///
+    /// The default is [`SaddlePhysics::compatibility`], which leaves the
+    /// historical Schur diagonal unchanged.
+    #[must_use]
+    pub const fn with_saddle_physics(mut self, physics: SaddlePhysics<T>) -> Self {
+        self.saddle_physics = physics;
+        self
+    }
+
+    /// Override the component-block velocity-component count.
+    ///
+    /// The default is three. A two-dimensional problem passes
+    /// [`VelocityComponentCount::new`]`(2)` so the component tier is not
+    /// skipped for an even velocity count.
+    #[must_use]
+    pub const fn with_velocity_components(mut self, components: VelocityComponentCount) -> Self {
+        self.velocity_components = components;
+        self
     }
 
     /// Override the DOF count threshold below which direct LU is used.
@@ -63,7 +86,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         let restart = std::cmp::min(self.krylov_restart, n_total_dof.max(1));
         let zero = |x: &mut Array1<T>| x.fill(<T as NumericElement>::ZERO);
 
-        let component = ComponentBlockPreconditioner::new(matrix, n_velocity_dof, n_pressure_dof);
+        let component = ComponentBlockPreconditioner::with_velocity_components(
+            matrix,
+            n_velocity_dof,
+            n_pressure_dof,
+            self.velocity_components,
+        );
         if self.tier(
             "LinearSolverChain: GMRES+ComponentBlock",
             matrix,
@@ -75,7 +103,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         ) {
             return Ok(x);
         }
-        let simple = SimplePreconditioner::new(matrix, n_velocity_dof, n_pressure_dof);
+        let simple = SimplePreconditioner::with_physics(
+            matrix,
+            n_velocity_dof,
+            n_pressure_dof,
+            self.saddle_physics,
+        );
         if self.tier(
             "LinearSolverChain: GMRES+SIMPLE",
             matrix,
@@ -99,15 +132,20 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         ) {
             return Ok(x);
         }
-        let block_built =
-            BlockDiagonalPreconditioner::new(matrix, n_velocity_dof, n_pressure_dof).is_ok();
+        let block = BlockDiagonalPreconditioner::with_physics(
+            matrix,
+            n_velocity_dof,
+            n_pressure_dof,
+            self.saddle_physics,
+        );
+        let block_built = block.is_ok();
         if self.tier(
             "LinearSolverChain: GMRES+BlockDiag",
             matrix,
             rhs,
             &mut x,
             restart,
-            BlockDiagonalPreconditioner::new(matrix, n_velocity_dof, n_pressure_dof),
+            block,
             zero,
         ) {
             return Ok(x);
