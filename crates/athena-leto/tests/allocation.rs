@@ -24,8 +24,9 @@
 mod gmres_rank;
 
 use athena_core::{
-    BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, ConvergencePolicy, DeflatedOperator,
-    DeflationSubspace, Gmres, GmresWorkspace, Identity, KrylovBackend, LinearOperator,
+    AbsoluteTolerance, BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, ConvergencePolicy,
+    DeflatedOperator, DeflationSubspace, Gmres, GmresWorkspace, Identity, KrylovBackend,
+    LinearOperator, RelativeTolerance,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use leto::Array1;
@@ -82,8 +83,12 @@ fn repeated_cpu_solves_allocate_nothing_after_initialization() {
         Array1::from_shape_vec([2], vec![6.0, 7.0]).expect("invariant: exact shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(64.0 * f64::EPSILON, 64.0 * f64::EPSILON, 4)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(64.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(64.0 * f64::EPSILON),
+        4,
+    )
+    .expect("invariant: valid policy");
 
     let warm_up = Cg::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -137,8 +142,12 @@ fn repeated_gmres_solves_allocate_nothing_after_initialization() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 3>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(4096.0 * f64::EPSILON, 4096.0 * f64::EPSILON, 6)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(4096.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(4096.0 * f64::EPSILON),
+        6,
+    )
+    .expect("invariant: valid policy");
 
     let warm_up = Gmres::<LetoBackend<f64>, 3>::solve_into(
         &backend,
@@ -192,8 +201,12 @@ fn repeated_bicgstab_solves_allocate_nothing_after_initialization() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         BiCgStabWorkspace::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(4096.0 * f64::EPSILON, 4096.0 * f64::EPSILON, 32)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(4096.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(4096.0 * f64::EPSILON),
+        32,
+    )
+    .expect("invariant: valid policy");
 
     let warm_up = BiCgStab::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -287,8 +300,12 @@ fn warm_solve_heap_traffic_is_bounded_and_not_retained() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 3>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(4096.0 * f64::EPSILON, 4096.0 * f64::EPSILON, 6)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(4096.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(4096.0 * f64::EPSILON),
+        6,
+    )
+    .expect("invariant: valid policy");
 
     let mut solve_window = |solves: usize| -> AllocationDelta {
         let warm_up = Gmres::<LetoBackend<f64>, 3>::solve_into(

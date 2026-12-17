@@ -12,6 +12,7 @@
 mod component;
 mod diagonal;
 mod matrix;
+mod physics;
 mod simple;
 
 #[cfg(test)]
@@ -19,4 +20,5 @@ mod tests;
 
 pub use component::{ComponentBlockPattern, ComponentBlockPreconditioner};
 pub use diagonal::BlockDiagonalPreconditioner;
+pub use physics::{SaddlePhysics, VelocityComponentCount};
 pub use simple::SimplePreconditioner;

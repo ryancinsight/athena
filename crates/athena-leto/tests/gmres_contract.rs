@@ -1,8 +1,8 @@
 //! Value-semantic restarted-GMRES CPU conformance.
 
 use athena_core::{
-    ConvergencePolicy, Gmres, GmresWorkspace, Identity, IterationObserver, IterationState,
-    SolveError, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, IterationObserver,
+    IterationState, RelativeTolerance, SolveError, Termination,
 };
 use athena_leto::{CsrOperator, Jacobi, LetoBackend};
 use eunomia::{FloatElement, RealField};
@@ -73,8 +73,12 @@ where
     // One MGS pass, three Arnoldi columns, and one triangular backsolve give
     // O(n² ε) forward error for this well-conditioned manufactured system.
     let bound = T::from_f64(4096.0) * T::EPSILON;
-    let policy = ConvergencePolicy::new(bound, bound, 6)
-        .expect("invariant: tolerance is finite and non-negative");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(bound),
+        RelativeTolerance::from_ratio(bound),
+        6,
+    )
+    .expect("invariant: tolerance is finite and non-negative");
 
     let report = Gmres::<LetoBackend<T>, 3>::solve_into(
         &backend,
@@ -121,8 +125,12 @@ fn restart_width_smaller_than_dimension_executes_multiple_cycles() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 2>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(4096.0 * f64::EPSILON, 4096.0 * f64::EPSILON, 30)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(4096.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(4096.0 * f64::EPSILON),
+        30,
+    )
+    .expect("invariant: valid policy");
 
     let report = Gmres::<LetoBackend<f64>, 2>::solve_into(
         &backend,
@@ -160,7 +168,12 @@ fn gmres_rejects_dimension_mismatch_before_dispatch() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 3>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 3).expect("invariant: zero tolerance is valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        3,
+    )
+    .expect("invariant: zero tolerance is valid");
 
     let error = Gmres::<LetoBackend<f64>, 3>::solve_into(
         &backend,
@@ -192,7 +205,12 @@ fn gmres_reports_budget_and_breakdown_value_semantically() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 1>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 1).expect("invariant: exact policy is valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        1,
+    )
+    .expect("invariant: exact policy is valid");
     let report = Gmres::<LetoBackend<f64>, 1>::solve_into(
         &backend,
         &operator,
@@ -214,7 +232,12 @@ fn gmres_reports_budget_and_breakdown_value_semantically() {
     let mut zero_solution = Array1::zeros([2]);
     let mut zero_workspace =
         GmresWorkspace::<_, 2>::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 2).expect("invariant: exact policy is valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        2,
+    )
+    .expect("invariant: exact policy is valid");
     let report = Gmres::<LetoBackend<f64>, 2>::solve_into(
         &backend,
         &zero_operator,
@@ -238,7 +261,12 @@ fn gmres_zero_right_hand_side_converges_without_iteration() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 3>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 3).expect("invariant: exact policy is valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        3,
+    )
+    .expect("invariant: exact policy is valid");
 
     let report = Gmres::<LetoBackend<f64>, 3>::solve_into(
         &backend,
@@ -296,7 +324,12 @@ fn gmres_reports_stagnation_with_a_residual_history() {
     let mut solution = Array1::zeros([4]);
     let mut workspace =
         GmresWorkspace::<_, 1>::new(&backend, 4).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(1.0e-12, 1.0e-12, 32).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1.0e-12),
+        RelativeTolerance::from_ratio(1.0e-12),
+        32,
+    )
+    .expect("invariant: valid policy");
     let mut history = ResidualHistory::default();
 
     let report = Gmres::<LetoBackend<f64>, 1>::solve_with_observer(
@@ -337,7 +370,12 @@ fn gmres_makes_progress_where_the_shift_operator_is_not_orthogonal() {
     let mut solution = Array1::zeros([3]);
     let mut workspace =
         GmresWorkspace::<_, 1>::new(&backend, 3).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(1.0e-10, 1.0e-10, 64).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1.0e-10),
+        RelativeTolerance::from_ratio(1.0e-10),
+        64,
+    )
+    .expect("invariant: valid policy");
 
     let report = Gmres::<LetoBackend<f64>, 1>::solve_into(
         &backend,

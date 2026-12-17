@@ -1,8 +1,8 @@
 //! Value-semantic CPU solver conformance.
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver, IterationState, KrylovBackend,
-    SolveError, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver,
+    IterationState, KrylovBackend, RelativeTolerance, SolveError, Termination,
 };
 use athena_leto::{BorrowedDenseOperator, CsrOperator, Jacobi, LetoBackend};
 use eunomia::{FloatElement, NumericElement, RealField};
@@ -66,8 +66,8 @@ where
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let policy = ConvergencePolicy::new(
-        T::from_f64(64.0) * <T as RealField>::EPSILON,
-        T::from_f64(64.0) * <T as RealField>::EPSILON,
+        AbsoluteTolerance::from_residual_units(T::from_f64(64.0) * <T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(T::from_f64(64.0) * <T as RealField>::EPSILON),
         4,
     )
     .expect("invariant: tolerance is finite and positive");
@@ -124,8 +124,12 @@ fn borrowed_dense_operator_remains_zero_copy() {
         Array1::from_shape_vec([2], vec![6.0, 7.0]).expect("invariant: exact shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(64.0 * f64::EPSILON, 64.0 * f64::EPSILON, 4)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(64.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(64.0 * f64::EPSILON),
+        4,
+    )
+    .expect("invariant: valid policy");
 
     let report = Cg::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -151,8 +155,12 @@ fn cg_reports_non_positive_curvature() {
     let right_hand_side = Array1::from_shape_vec([1], vec![1.0]).expect("invariant: exact shape");
     let mut solution = Array1::zeros([1]);
     let mut workspace = CgWorkspace::new(&backend, 1).expect("invariant: host allocation succeeds");
-    let policy =
-        ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 2).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        2,
+    )
+    .expect("invariant: valid policy");
 
     let report = Cg::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -176,7 +184,12 @@ fn zero_right_hand_side_converges_without_iteration() {
     let right_hand_side = Array1::zeros([2]);
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(0.0, 0.0, 2).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        2,
+    )
+    .expect("invariant: valid policy");
 
     let report = Cg::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -222,7 +235,12 @@ where
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let zero = <T as NumericElement>::ZERO;
-    let policy = ConvergencePolicy::new(zero, zero, 1).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(zero),
+        RelativeTolerance::from_ratio(zero),
+        1,
+    )
+    .expect("invariant: valid policy");
 
     let report = Cg::<LetoBackend<T>>::solve_into(
         &backend,
@@ -259,8 +277,12 @@ fn cg_rejects_vector_dimension_mismatch_before_dispatch() {
     let right_hand_side = Array1::from_shape_vec([1], vec![1.0]).expect("invariant: exact shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy =
-        ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 2).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        2,
+    )
+    .expect("invariant: valid policy");
 
     let error = Cg::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -302,8 +324,12 @@ fn observer_receives_decreasing_checked_residuals() {
         Array1::from_shape_vec([2], vec![6.0, 7.0]).expect("invariant: exact shape");
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(64.0 * f64::EPSILON, 64.0 * f64::EPSILON, 4)
-        .expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(64.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(64.0 * f64::EPSILON),
+        4,
+    )
+    .expect("invariant: valid policy");
     let mut trace = ResidualTrace::default();
 
     let report = Cg::<LetoBackend<f64>>::solve_with_observer(

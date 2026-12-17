@@ -1,39 +1,63 @@
+use aequitas::systems::si::quantities::Length;
 use athena_core::{KrylovBackend, LinearOperator};
-use eunomia::RealField;
+use eunomia::{NumericElement, RealField};
 use leto_ops::RealScalar;
 
 use crate::{LetoBackend, LetoBackendError};
 
 /// Matrix-free five-point Dirichlet Laplacian on a `grid × grid` lattice.
 ///
-/// Row-major unknown order: `y[i] = 4·x[i]` minus each in-bounds
-/// orthogonal neighbor, matching the [`super::CsrOperator`] assembly of
-/// the same stencil. Carries no values or index arrays: application
-/// streams the input once and writes the output once, which is why the
-/// cache-resident Poisson matvec runs several times faster through this
-/// operator than through CSR (spike: 12.1µs vs 31.4µs at grid/128).
+/// The stored operator is `(1/h²)` times the unscaled five-point stencil
+/// `4` on the diagonal and `-1` on each orthogonal neighbor, which is the
+/// standard second-order approximation of `-Δ`. [`Self::new`] uses
+/// `h = 1 m`, so `1/h² = 1` and the entries match the historical unscaled
+/// stencil and the [`super::CsrOperator`] assembly of that stencil.
+/// Application streams the input once and writes the output once; the
+/// spacing coefficient is applied once per unknown.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PoissonStencilOperator<T> {
     grid: usize,
     dimension: usize,
-    _scalar: core::marker::PhantomData<fn() -> T>,
+    /// `1/h²` in metres⁻², computed once from the spacing.
+    inv_h_squared: T,
 }
 
-impl<T> PoissonStencilOperator<T> {
-    /// Validate and construct a `grid × grid` stencil operator.
+impl<T: RealField> PoissonStencilOperator<T> {
+    /// Validate and construct a `grid × grid` stencil at `h = 1 m`.
     ///
     /// # Errors
     ///
     /// Returns [`LetoBackendError::GridExtentOverflow`] when `grid²`
     /// exceeds the addressable range.
     pub fn new(grid: usize) -> Result<Self, LetoBackendError> {
+        Self::with_spacing(grid, Length::from_base(<T as NumericElement>::ONE))
+    }
+
+    /// Validate and construct a `grid × grid` stencil at spacing `h`.
+    ///
+    /// The applied operator is `(1/h²)` times the five-point stencil. `h`
+    /// is an Aequitas length, so a caller who holds millimetres converts
+    /// through the unit rather than a handwritten factor.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LetoBackendError::GridExtentOverflow`] when `grid²`
+    /// exceeds the addressable range, and
+    /// [`LetoBackendError::InvalidSpacing`] when `h` is non-positive or
+    /// non-finite.
+    pub fn with_spacing(grid: usize, spacing: Length<T>) -> Result<Self, LetoBackendError> {
         let dimension = grid
             .checked_mul(grid)
             .ok_or(LetoBackendError::GridExtentOverflow { grid })?;
+        let metres = *spacing.as_base();
+        if !metres.is_finite() || metres <= <T as NumericElement>::ZERO {
+            return Err(LetoBackendError::InvalidSpacing);
+        }
+        let inv_h_squared = (spacing * spacing).reciprocal().into_base();
         Ok(Self {
             grid,
             dimension,
-            _scalar: core::marker::PhantomData,
+            inv_h_squared,
         })
     }
 
@@ -92,7 +116,7 @@ impl<T: RealScalar + RealField> LinearOperator<LetoBackend<T>> for PoissonStenci
                 if row + 1 < grid {
                     acc -= input[index + grid];
                 }
-                output[index] = acc;
+                output[index] = acc * self.inv_h_squared;
             }
         }
         Ok(())
@@ -226,6 +250,94 @@ mod tests {
     fn stencil_matches_csr_within_rounding() {
         matches_csr::<f32>();
         matches_csr::<f64>();
+    }
+
+    #[test]
+    fn unit_spacing_matches_the_historical_stencil() {
+        let backend = LetoBackend::<f64>::default();
+        let historical =
+            PoissonStencilOperator::<f64>::new(3).expect("invariant: 3x3 grid is addressable");
+        let typed = PoissonStencilOperator::<f64>::with_spacing(
+            3,
+            Length::from_unit::<aequitas::systems::si::units::Meter>(1.0),
+        )
+        .expect("invariant: one metre is a positive spacing");
+        let input = Array1::from_shape_fn([9], |[i]| {
+            0.5 + f64::from(u32::try_from(i).expect("index")) * 0.125
+        });
+        let mut historical_output = Array1::from_shape_fn([9], |_| 0.0);
+        let mut typed_output = Array1::from_shape_fn([9], |_| 0.0);
+        historical
+            .apply(
+                &backend,
+                backend.view(&input),
+                backend.view_mut(&mut historical_output),
+            )
+            .expect("invariant: matching contiguous views apply");
+        typed
+            .apply(
+                &backend,
+                backend.view(&input),
+                backend.view_mut(&mut typed_output),
+            )
+            .expect("invariant: matching contiguous views apply");
+        assert_eq!(
+            historical_output.storage().as_slice(),
+            typed_output.storage().as_slice()
+        );
+    }
+
+    #[test]
+    fn millimetre_spacing_uses_the_aequitas_length_conversion() {
+        let spacing = Length::<f64>::from_unit::<aequitas::systems::si::units::Millimeter>(1.0);
+        let metres = *spacing.as_base();
+        assert_eq!(metres.to_bits(), 1.0e-3_f64.to_bits());
+        let factor = (spacing * spacing).reciprocal().into_base();
+        let backend = LetoBackend::<f64>::default();
+        let unit =
+            PoissonStencilOperator::<f64>::new(2).expect("invariant: 2x2 grid is addressable");
+        let fine = PoissonStencilOperator::<f64>::with_spacing(2, Length::from_base(metres))
+            .expect("invariant: millimetre spacing is positive");
+        let input =
+            Array1::from_shape_fn([4], |[i]| f64::from(u32::try_from(i).expect("index") + 1));
+        let mut unit_output = Array1::from_shape_fn([4], |_| 0.0);
+        let mut fine_output = Array1::from_shape_fn([4], |_| 0.0);
+        unit.apply(
+            &backend,
+            backend.view(&input),
+            backend.view_mut(&mut unit_output),
+        )
+        .expect("invariant: matching contiguous views apply");
+        fine.apply(
+            &backend,
+            backend.view(&input),
+            backend.view_mut(&mut fine_output),
+        )
+        .expect("invariant: matching contiguous views apply");
+        for (got, base) in fine_output
+            .storage()
+            .as_slice()
+            .iter()
+            .zip(unit_output.storage().as_slice())
+        {
+            assert_eq!(got.to_bits(), (base * factor).to_bits());
+        }
+    }
+
+    #[test]
+    fn non_positive_spacing_is_rejected() {
+        assert!(matches!(
+            PoissonStencilOperator::<f64>::with_spacing(2, Length::from_base(0.0)),
+            Err(LetoBackendError::InvalidSpacing)
+        ));
+        assert!(matches!(
+            PoissonStencilOperator::<f64>::with_spacing(2, Length::from_base(-1.0)),
+            Err(LetoBackendError::InvalidSpacing)
+        ));
+        assert!(matches!(
+            PoissonStencilOperator::<f64>::with_spacing(2, Length::from_base(f64::NAN)),
+            Err(LetoBackendError::InvalidSpacing)
+        ));
     }
 
     #[test]

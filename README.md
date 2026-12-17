@@ -240,8 +240,11 @@ let backend = LetoBackend::<f64>::default();
 let right_hand_side = Array1::from_shape_vec([2], vec![0.0, 3.0])?;
 let mut solution = Array1::zeros([2]);
 let mut workspace = CgWorkspace::new(&backend, 2)?;
-let policy =
-    ConvergencePolicy::new(64.0 * f64::EPSILON, 64.0 * f64::EPSILON, 4)?;
+let policy = ConvergencePolicy::new(
+    athena::AbsoluteTolerance::from_residual_units(64.0 * f64::EPSILON),
+    athena::RelativeTolerance::from_ratio(64.0 * f64::EPSILON),
+    4,
+)?;
 
 let report = Cg::<LetoBackend<f64>>::solve_into(
     &backend,

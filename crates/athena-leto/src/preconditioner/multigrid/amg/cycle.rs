@@ -179,6 +179,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
             .as_mut()
             .expect("invariant: AMG workspace initialized above");
         let zero = <T as NumericElement>::ZERO;
+        let started = std::time::Instant::now();
         if let (Some(residual), Some(output)) = (r.as_slice(), z.as_mut_slice()) {
             output.fill(zero);
             self.v_cycle(0, residual, output, workspace);
@@ -188,6 +189,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
             }
             self.v_cycle(0, &r, &mut z, workspace);
         }
+        self.record_cycle(started.elapsed());
 
         Ok(())
     }
@@ -264,6 +266,9 @@ mod tests {
             for &value in &out {
                 assert_eq!(value.to_bits(), 0.0_f64.to_bits());
             }
+            let statistics = amg.statistics();
+            assert!(statistics.setup_time.is_some());
+            assert!(statistics.solve_time_per_cycle.is_some());
         }
     }
 

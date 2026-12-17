@@ -7,8 +7,9 @@
 use core::cell::Cell;
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver, IterationState, KrylovBackend,
-    LinearOperator, Preconditioner, SolveReport, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, IterationObserver,
+    IterationState, KrylovBackend, LinearOperator, Preconditioner, RelativeTolerance, SolveReport,
+    Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend, LetoBackendError};
 use eunomia::{FloatElement, NumericElement, RealField};
@@ -80,8 +81,8 @@ where
     let mut workspace = CgWorkspace::new(&backend, UNKNOWNS).expect("valid host workspace");
     let relative = T::from_count(4) * <T as RealField>::EPSILON;
     let policy = ConvergencePolicy::with_check_interval(
-        <T as NumericElement>::ZERO,
-        relative,
+        AbsoluteTolerance::from_residual_units(<T as NumericElement>::ZERO),
+        RelativeTolerance::from_ratio(relative),
         budget,
         interval,
     )

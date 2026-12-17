@@ -5,6 +5,7 @@
 //! hierarchy is the cached transfer pairing the cycles rewalk.
 
 use std::ops::{Index, IndexMut};
+use std::time::Duration;
 
 use eunomia::RealField;
 
@@ -121,10 +122,17 @@ pub struct AMGStatistics {
     pub grid_complexity: f64,
     /// Average convergence factor per cycle.
     pub convergence_factor: f64,
-    /// Setup time in seconds.
-    pub setup_time: f64,
-    /// Average solve time per cycle in seconds.
-    pub solve_time_per_cycle: f64,
+    /// Wall-clock hierarchy setup time.
+    ///
+    /// This is process time from [`std::time::Instant`], not a physical
+    /// `aequitas` duration and not an [`horae`](https://docs.rs/horae-time)
+    /// instant. `None` means setup has not been recorded.
+    pub setup_time: Option<Duration>,
+    /// Mean wall-clock time of one multigrid cycle.
+    ///
+    /// `None` means no cycle has been timed. A measured zero duration is
+    /// `Some`, so an unread diagnostic is not confused with a finished cycle.
+    pub solve_time_per_cycle: Option<Duration>,
 }
 
 impl Default for AMGStatistics {
@@ -135,8 +143,8 @@ impl Default for AMGStatistics {
             operator_complexity: 1.0,
             grid_complexity: 1.0,
             convergence_factor: 1.0,
-            setup_time: 0.0,
-            solve_time_per_cycle: 0.0,
+            setup_time: None,
+            solve_time_per_cycle: None,
         }
     }
 }

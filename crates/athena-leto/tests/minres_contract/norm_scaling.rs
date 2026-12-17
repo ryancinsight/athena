@@ -14,7 +14,10 @@
 //! (`indefinite_oracle_bound`), which counts that rounding among its
 //! operations, and ends as the unit solve does.
 
-use athena_core::{ConvergencePolicy, Minres, MinresWorkspace, SolveReport, Termination};
+use athena_core::{
+    AbsoluteTolerance, ConvergencePolicy, Minres, MinresWorkspace, RelativeTolerance, SolveReport,
+    Termination,
+};
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::RealField;
 use leto::Array1;
@@ -58,8 +61,12 @@ where
     let mut solution = Array1::zeros([2]);
     let mut workspace =
         MinresWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 3)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        3,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
         &operator,

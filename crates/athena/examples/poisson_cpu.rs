@@ -1,7 +1,8 @@
 //! Solve a two-cell Poisson system with Leto CPU execution.
 
 use athena::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, RelativeTolerance,
+    Termination,
     cpu::{CsrOperator, LetoBackend},
 };
 use leto::Array1;
@@ -21,7 +22,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let right_hand_side = Array1::from_shape_vec([2], vec![0.0, 3.0])?;
     let mut solution = Array1::zeros([2]);
     let mut workspace = CgWorkspace::new(&backend, 2)?;
-    let policy = ConvergencePolicy::new(64.0 * f64::EPSILON, 64.0 * f64::EPSILON, 4)?;
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(64.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(64.0 * f64::EPSILON),
+        4,
+    )?;
 
     let report = Cg::<LetoBackend<f64>>::solve_into(
         &backend,

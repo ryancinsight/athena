@@ -5,7 +5,8 @@
 //! uploads from slices rather than from a host matrix.
 
 use athena::{
-    ConvergencePolicy, Gmres, GmresWorkspace, Identity, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, RelativeTolerance,
+    Termination,
     accelerator::{CsrOperator, HephaestusBackend},
 };
 use hephaestus_core::ComputeDevice;
@@ -34,7 +35,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut solution = backend.device().alloc_zeroed(3)?;
     let mut workspace = GmresWorkspace::<_, 3>::new(&backend, 3)?;
     let bound = 8192.0 * f32::EPSILON;
-    let policy = ConvergencePolicy::new(bound, bound, 6)?;
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(bound),
+        RelativeTolerance::from_ratio(bound),
+        6,
+    )?;
 
     let report = Gmres::<Backend, 3>::solve_into(
         &backend,

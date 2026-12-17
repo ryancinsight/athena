@@ -209,11 +209,18 @@ pub struct RestrictionQuality {
 }
 
 impl RestrictionQuality {
-    /// Check if restriction quality is acceptable
+    /// Check if restriction quality is acceptable.
+    ///
+    /// The transpose and sparsity limits are dimensionless: restriction is the
+    /// transpose of an interpolation that reproduces constants.
     #[must_use]
     pub fn is_acceptable(&self) -> bool {
-        self.transpose_error < 1e-10 && self.avg_row_sum > 0.0 && self.sparsity_ratio < 0.1
-        // Less than 10% non-zeros
+        use aequitas::systems::si::quantities::Dimensionless;
+        let transpose_limit = Dimensionless::from_base(1.0e-10);
+        let sparsity_limit = Dimensionless::from_base(0.1);
+        Dimensionless::from_base(self.transpose_error) < transpose_limit
+            && Dimensionless::from_base(self.avg_row_sum) > Dimensionless::from_base(0.0)
+            && Dimensionless::from_base(self.sparsity_ratio) < sparsity_limit
     }
 }
 
@@ -279,10 +286,12 @@ mod tests {
         // Check transpose property
         for row in 0..restriction.shape()[0] {
             for col in 0..restriction.shape()[1] {
+                let transpose_agreement =
+                    aequitas::systems::si::quantities::Dimensionless::<f64>::from_base(1.0e-15);
                 assert!(
                     (matrix_entry(&restriction, row, col) - matrix_entry(&interpolation, col, row))
                         .abs()
-                        < 1e-15
+                        < transpose_agreement.into_base()
                 );
             }
         }

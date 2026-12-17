@@ -10,7 +10,8 @@
 //! threshold, so a solver that trusts the estimate reports `Converged` there.
 
 use athena_core::{
-    ConvergencePolicy, KrylovBackend, LinearOperator, Minres, MinresWorkspace, Termination,
+    AbsoluteTolerance, ConvergencePolicy, KrylovBackend, LinearOperator, Minres, MinresWorkspace,
+    RelativeTolerance, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::RealField;
@@ -73,8 +74,12 @@ where
     let mut workspace =
         MinresWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let relative = T::from_f64(relative_in_epsilons) * <T as RealField>::EPSILON;
-    let policy = ConvergencePolicy::new(T::from_f64(0.0), relative, 3)
-        .expect("invariant: tolerances are finite and non-negative");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(T::from_f64(0.0)),
+        RelativeTolerance::from_ratio(relative),
+        3,
+    )
+    .expect("invariant: tolerances are finite and non-negative");
 
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
@@ -171,8 +176,12 @@ where
     let mut workspace =
         MinresWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let relative = T::from_f64(0.25) * <T as RealField>::EPSILON;
-    let policy = ConvergencePolicy::new(T::from_f64(0.0), relative, 3)
-        .expect("invariant: tolerances are finite and non-negative");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(T::from_f64(0.0)),
+        RelativeTolerance::from_ratio(relative),
+        3,
+    )
+    .expect("invariant: tolerances are finite and non-negative");
 
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,

@@ -11,12 +11,18 @@
 // from the extern prelude and ignores the declaration.
 extern crate athena_core;
 
-use athena_core::{ConvergencePolicy, InvalidConvergencePolicy};
+use athena_core::{
+    AbsoluteTolerance, ConvergencePolicy, InvalidConvergencePolicy, RelativeTolerance,
+};
 
 fn main() {
     // ── Valid policy ──
-    let policy = ConvergencePolicy::<f64>::new(1e-10, 1e-8, 1000)
-        .expect("valid tolerances and iteration count");
+    let policy = ConvergencePolicy::<f64>::new(
+        AbsoluteTolerance::from_residual_units(1e-10),
+        RelativeTolerance::from_ratio(1e-8),
+        1000,
+    )
+    .expect("valid tolerances and iteration count");
     println!("convergence policy: {policy:?}");
 
     // ── Threshold computation ──
@@ -34,7 +40,11 @@ fn main() {
     assert!((threshold_small - 1e-10).abs() < 1e-22);
 
     // ── Validation errors ──
-    let result_neg = ConvergencePolicy::<f64>::new(-1.0, 1e-6, 100);
+    let result_neg = ConvergencePolicy::<f64>::new(
+        AbsoluteTolerance::from_residual_units(-1.0),
+        RelativeTolerance::from_ratio(1e-6),
+        100,
+    );
     assert!(
         matches!(result_neg, Err(InvalidConvergencePolicy::InvalidTolerance)),
         "negative tolerance must be rejected"
@@ -44,7 +54,11 @@ fn main() {
         InvalidConvergencePolicy::InvalidTolerance
     );
 
-    let result_zero = ConvergencePolicy::<f64>::new(1e-8, 1e-6, 0);
+    let result_zero = ConvergencePolicy::<f64>::new(
+        AbsoluteTolerance::from_residual_units(1e-8),
+        RelativeTolerance::from_ratio(1e-6),
+        0,
+    );
     assert!(
         matches!(result_zero, Err(InvalidConvergencePolicy::ZeroIterations)),
         "zero iterations must be rejected"

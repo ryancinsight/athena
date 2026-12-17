@@ -4,6 +4,9 @@
 //! prolongation operators assembled into caller-owned CSR vectors.
 
 use super::super::scalars::count_to_scalar;
+use crate::preconditioner::scale::{
+    csr_matrix_scale, missing_strength_fill, ratio_times_scale, relative_unit_roundoff,
+};
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto::Result;
 use leto_ops::{CsrMatrix, RealScalar};
@@ -36,6 +39,7 @@ pub fn create_classical_interpolation<T: RealField + Copy + FloatElement + RealS
 ) -> Result<CsrMatrix<T>> {
     let fine_n = fine_matrix.nrows();
     let coarse_n = coarse_points.len();
+    let pivot_guard = relative_unit_roundoff(csr_matrix_scale(fine_matrix));
 
     let mut row_offsets = vec![0; fine_n + 1];
     let mut col_indices = Vec::new();
@@ -104,7 +108,7 @@ pub fn create_classical_interpolation<T: RealField + Copy + FloatElement + RealS
 
                 let diagonal = a_ii + sum_weak;
 
-                if NumericElement::abs(diagonal) > <T as RealField>::EPSILON {
+                if NumericElement::abs(diagonal) > pivot_guard {
                     // Precompute denominators for k in F_i^s: sum_{m in C_i} A_km
                     let mut k_denoms = Vec::with_capacity(f_i_s.len());
                     for &k in &f_i_s {
@@ -134,7 +138,7 @@ pub fn create_classical_interpolation<T: RealField + Copy + FloatElement + RealS
                         // Sum over k in F_i^s
                         for (idx, &k) in f_i_s.iter().enumerate() {
                             let denom = k_denoms[idx];
-                            if NumericElement::abs(denom) > <T as RealField>::EPSILON {
+                            if NumericElement::abs(denom) > pivot_guard {
                                 // A_ik
                                 let mut neighbour_value = <T as NumericElement>::ZERO;
                                 if let Ok(k_idx) = fine_row_cols.binary_search(&k) {
@@ -212,6 +216,7 @@ pub fn create_standard_interpolation<T: RealField + Copy + FloatElement + RealSc
 ) -> Result<CsrMatrix<T>> {
     let fine_n = fine_matrix.nrows();
     let coarse_n = coarse_points.len();
+    let strength_fill = ratio_times_scale(missing_strength_fill(), csr_matrix_scale(fine_matrix));
 
     let mut row_offsets = vec![0; fine_n + 1];
     let mut col_indices = Vec::new();
@@ -242,7 +247,7 @@ pub fn create_standard_interpolation<T: RealField + Copy + FloatElement + RealSc
                             .get(fine_i, coarse_global_idx)
                             .unwrap_or(<T as NumericElement>::ZERO);
                         if stored == <T as NumericElement>::ZERO {
-                            <T as FloatElement>::from_f64(1e-6)
+                            strength_fill
                         } else {
                             stored
                         }

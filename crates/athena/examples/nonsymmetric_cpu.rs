@@ -3,7 +3,8 @@
 mod support;
 
 use athena::{
-    ConvergencePolicy, Gmres, GmresWorkspace, Identity, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, RelativeTolerance,
+    Termination,
     cpu::{CsrOperator, LetoBackend},
 };
 use leto::Array1;
@@ -15,7 +16,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let right_hand_side = Array1::from_shape_vec([3], vec![2.0, -1.0, 4.0])?;
     let mut solution = Array1::zeros([3]);
     let mut workspace = GmresWorkspace::<_, 2>::new(&backend, 3)?;
-    let policy = ConvergencePolicy::new(4096.0 * f64::EPSILON, 4096.0 * f64::EPSILON, 30)?;
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(4096.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(4096.0 * f64::EPSILON),
+        30,
+    )?;
 
     let report = Gmres::<LetoBackend<f64>, 2>::solve_into(
         &backend,

@@ -21,7 +21,8 @@
 //! [`CgWorkspace`]: `athena::CgWorkspace`
 
 use athena::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, LinearOperator, Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, LinearOperator,
+    RelativeTolerance, Termination,
     cpu::{CsrOperator, LetoBackend, PoissonStencilOperator},
 };
 use criterion::{BatchSize, BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
@@ -90,7 +91,11 @@ fn build_case<O>(grid: usize, operator: O) -> Case<O> {
         Ok(workspace) => workspace,
         Err(error) => panic!("CG workspace allocation failed: {error:?}"),
     };
-    let policy = match ConvergencePolicy::new(1.0e-10, 1.0e-8, unknowns) {
+    let policy = match ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1.0e-10),
+        RelativeTolerance::from_ratio(1.0e-8),
+        unknowns,
+    ) {
         Ok(policy) => policy,
         Err(error) => panic!("pinned convergence policy rejected: {error:?}"),
     };

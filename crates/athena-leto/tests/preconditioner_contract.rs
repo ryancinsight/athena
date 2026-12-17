@@ -1,8 +1,8 @@
 //! Value-semantic conformance for the CPU preconditioners.
 
 use athena_core::{
-    BiCgStab, BiCgStabWorkspace, ConvergencePolicy, Identity, KrylovBackend, LinearOperator,
-    Preconditioner,
+    AbsoluteTolerance, BiCgStab, BiCgStabWorkspace, ConvergencePolicy, Identity, KrylovBackend,
+    LinearOperator, Preconditioner, RelativeTolerance,
 };
 use athena_leto::{
     CsrOperator, IncompleteLu, Jacobi, LetoBackend, LetoBackendError, SuccessiveOverRelaxation,
@@ -210,7 +210,12 @@ fn every_preconditioner_preserves_the_solution_under_bicgstab() {
             backend.view_mut(&mut right_hand_side),
         )
         .expect("invariant: valid dimensions");
-    let policy = ConvergencePolicy::new(1e-12_f64, 1e-12, 128).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-12_f64),
+        RelativeTolerance::from_ratio(1e-12),
+        128,
+    )
+    .expect("invariant: valid policy");
 
     let plain = {
         let mut solution = Array1::zeros([4]);

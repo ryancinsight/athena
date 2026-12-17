@@ -6,6 +6,7 @@ use crate::LetoBackendError;
 use eunomia::RealField;
 use leto_ops::{CsrMatrix, RealScalar, spgemm};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::cycle::AMGLevelWorkspace;
 
@@ -20,6 +21,29 @@ pub(super) fn sparse_product<T: RealField + Copy + RealScalar>(
     })
 }
 
+/// Accumulated wall-clock time of completed multigrid cycles.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct CycleTiming {
+    total: Duration,
+    cycles: u64,
+}
+
+impl CycleTiming {
+    pub(super) fn record(&mut self, elapsed: Duration) {
+        self.total = self.total.saturating_add(elapsed);
+        self.cycles = self.cycles.saturating_add(1);
+    }
+
+    pub(super) fn mean(self) -> Option<Duration> {
+        let cycles = u32::try_from(self.cycles).ok()?;
+        if cycles == 0 {
+            None
+        } else {
+            Some(self.total / cycles)
+        }
+    }
+}
+
 /// Algebraic Multigrid preconditioner.
 ///
 /// Builds a hierarchy of coarsened systems with transfer operators and
@@ -31,7 +55,7 @@ pub struct AlgebraicMultigrid<T: RealField + Copy + RealScalar> {
     /// Multigrid hierarchy levels
     pub(super) levels: Vec<MultigridLevel<T>>,
     /// AMG configuration
-    pub(super) config: AMGConfig,
+    pub(super) config: AMGConfig<T>,
     /// Performance statistics
     pub(super) statistics: AMGStatistics,
     /// Setup completion flag
@@ -40,6 +64,8 @@ pub struct AlgebraicMultigrid<T: RealField + Copy + RealScalar> {
     pub(super) hierarchy: Option<AMGHierarchy<T>>,
     /// Reusable V-cycle vectors, serialized per preconditioner application.
     pub(super) workspace: Arc<Mutex<Option<Vec<AMGLevelWorkspace<T>>>>>,
+    /// Wall-clock time of completed cycles. Shared across clones of one hierarchy.
+    pub(super) cycle_timing: Arc<Mutex<CycleTiming>>,
 }
 
 impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigrid<T> {
@@ -49,7 +75,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
     ///
     /// Returns the coarsening, interpolation, or sparse-product failure of
     /// the hierarchy assembly.
-    pub fn new(matrix: &CsrMatrix<T>, config: AMGConfig) -> Result<Self, LetoBackendError> {
+    pub fn new(matrix: &CsrMatrix<T>, config: AMGConfig<T>) -> Result<Self, LetoBackendError> {
         let mut amg = Self {
             levels: Vec::new(),
             config,
@@ -57,6 +83,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             is_setup: false,
             hierarchy: None,
             workspace: Arc::new(Mutex::new(None)),
+            cycle_timing: Arc::new(Mutex::new(CycleTiming::default())),
         };
 
         amg.setup(matrix)?;
@@ -68,7 +95,10 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
     /// # Errors
     ///
     /// See [`Self::new`].
-    pub fn with_config(matrix: &CsrMatrix<T>, config: AMGConfig) -> Result<Self, LetoBackendError> {
+    pub fn with_config(
+        matrix: &CsrMatrix<T>,
+        config: AMGConfig<T>,
+    ) -> Result<Self, LetoBackendError> {
         Self::new(matrix, config)
     }
 
@@ -79,7 +109,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
     /// See [`Self::new`].
     pub fn with_hierarchy(
         matrix: &CsrMatrix<T>,
-        config: AMGConfig,
+        config: AMGConfig<T>,
         hierarchy: AMGHierarchy<T>,
     ) -> Result<Self, LetoBackendError> {
         let mut amg = Self {
@@ -89,6 +119,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             is_setup: false,
             hierarchy: Some(hierarchy),
             workspace: Arc::new(Mutex::new(None)),
+            cycle_timing: Arc::new(Mutex::new(CycleTiming::default())),
         };
 
         amg.setup(matrix)?;
@@ -103,14 +134,24 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
 
     /// The configured strategy vocabulary.
     #[must_use]
-    pub const fn config(&self) -> &AMGConfig {
+    pub const fn config(&self) -> &AMGConfig<T> {
         &self.config
     }
 
-    /// The recorded hierarchy statistics.
+    /// Hierarchy statistics, including the mean cycle time measured so far.
     #[must_use]
-    pub const fn statistics(&self) -> &AMGStatistics {
-        &self.statistics
+    pub fn statistics(&self) -> AMGStatistics {
+        let mut snapshot = self.statistics.clone();
+        if let Ok(timing) = self.cycle_timing.lock() {
+            snapshot.solve_time_per_cycle = timing.mean();
+        }
+        snapshot
+    }
+
+    pub(super) fn record_cycle(&self, elapsed: Duration) {
+        if let Ok(mut timing) = self.cycle_timing.lock() {
+            timing.record(elapsed);
+        }
     }
 
     /// Recompute the hierarchy operators for a new matrix with the same

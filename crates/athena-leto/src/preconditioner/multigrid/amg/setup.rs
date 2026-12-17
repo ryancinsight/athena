@@ -1,7 +1,9 @@
 //! Hierarchy assembly: coarsening, transfer construction, and smoothing setup.
 
-use super::super::scalars::{count_to_scalar, diagonal_epsilon};
+use super::super::config::hmis_aggressive_strength;
+use super::super::scalars::count_to_scalar;
 use crate::LetoBackendError;
+use crate::preconditioner::scale::{diagonal_threshold, multigrid_diagonal_tolerance};
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto_ops::{CsrMatrix, RealScalar};
 
@@ -79,7 +81,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
 
         // Record statistics
         self.statistics.num_levels = self.levels.len();
-        self.statistics.setup_time = setup_start.elapsed().as_secs_f64();
+        self.statistics.setup_time = Some(setup_start.elapsed());
         self.compute_complexities();
 
         self.is_setup = true;
@@ -103,29 +105,19 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
                 .last()
                 .expect("invariant: AMG hierarchy has a current level");
 
+            let strength = *self.config.strength_threshold.as_base();
             let coarsening_result = match self.config.coarsening_strategy {
-                CoarseningStrategy::RugeStueben => ruge_stueben_coarsening(
-                    &current_level.matrix,
-                    <T as FloatElement>::from_f64(self.config.strength_threshold),
-                ),
+                CoarseningStrategy::RugeStueben => {
+                    ruge_stueben_coarsening(&current_level.matrix, strength)
+                }
                 CoarseningStrategy::Aggregation => aggregation_coarsening(&current_level.matrix, 8),
-                CoarseningStrategy::Hybrid => hybrid_coarsening(
-                    &current_level.matrix,
-                    <T as FloatElement>::from_f64(self.config.strength_threshold),
-                    4,
-                ),
-                CoarseningStrategy::Falgout => falgout_coarsening(
-                    &current_level.matrix,
-                    <T as FloatElement>::from_f64(self.config.strength_threshold),
-                ),
-                CoarseningStrategy::PMIS => pmis_coarsening(
-                    &current_level.matrix,
-                    <T as FloatElement>::from_f64(self.config.strength_threshold),
-                ),
+                CoarseningStrategy::Hybrid => hybrid_coarsening(&current_level.matrix, strength, 4),
+                CoarseningStrategy::Falgout => falgout_coarsening(&current_level.matrix, strength),
+                CoarseningStrategy::PMIS => pmis_coarsening(&current_level.matrix, strength),
                 CoarseningStrategy::HMIS => hmis_coarsening(
                     &current_level.matrix,
-                    <T as FloatElement>::from_f64(self.config.strength_threshold),
-                    <T as FloatElement>::from_f64(0.5),
+                    strength,
+                    *hmis_aggressive_strength::<T>().as_base(),
                 ),
             }
             .map_err(|e| {
@@ -198,7 +190,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
     /// silently degrade to a different smoother. Chebyshev bounds come from
     /// [`ChebyshevSmoother::estimate_eigenvalues`] on the level matrix.
     pub(super) fn create_smoother(&self, matrix: &CsrMatrix<T>) -> Smoother<T> {
-        let relaxation = <T as FloatElement>::from_f64(self.config.relaxation_factor);
+        let relaxation = *self.config.relaxation_factor.as_base();
         match self.config.smoother_type {
             SmootherType::GaussSeidel => {
                 Smoother::GaussSeidel(GaussSeidelSmoother::new(relaxation))
@@ -226,21 +218,24 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
             return;
         }
 
+        let fine_absence =
+            diagonal_threshold(&self.levels[0].matrix, multigrid_diagonal_tolerance());
         let fine_nnz = self.levels[0]
             .matrix
             .values()
             .iter()
-            .filter(|&&x| NumericElement::abs(x) > diagonal_epsilon())
+            .filter(|&&x| NumericElement::abs(x) > fine_absence)
             .count();
         let mut total_nnz = 0;
         let mut total_vars = 0;
 
         for level in &self.levels {
+            let absence = diagonal_threshold(&level.matrix, multigrid_diagonal_tolerance());
             total_nnz += level
                 .matrix
                 .values()
                 .iter()
-                .filter(|&&x| NumericElement::abs(x) > diagonal_epsilon())
+                .filter(|&&x| NumericElement::abs(x) > absence)
                 .count();
             total_vars += level.matrix.nrows();
         }

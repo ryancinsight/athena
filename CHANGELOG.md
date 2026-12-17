@@ -4,6 +4,36 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
+### Breaking
+
+- [minor] athena-core 0.6.0 and athena-leto, athena-hephaestus and
+  athena-krylov 0.7.0. `ConvergencePolicy::new` takes
+  `AbsoluteTolerance<T>` and `RelativeTolerance<T>` (an Aequitas
+  `Dimensionless`) so the residual magnitude and the ratio cannot be
+  swapped. `AMGConfig<T>` stores those two knobs as `Dimensionless<T>`.
+  `AMGStatistics::{setup_time, solve_time_per_cycle}` are
+  `Option<std::time::Duration>` wall-clock measurements; `None` means the
+  timer has not run, and a cycle records `solve_time_per_cycle`.
+  `ComponentBlockPattern::matches` takes a `VelocityComponentCount`.
+  Athena depends on Aequitas 0.11.0. Callers, including CFDrs and Venturi,
+  update the policy constructor and any `AMGConfig` field writes together.
+  `PoissonStencilOperator::new`, `BlockDiagonalPreconditioner::new`,
+  `SimplePreconditioner::new` and `ComponentBlockPreconditioner::new` keep
+  their previous signatures: spacing defaults to 1 m, the Schur multiplier
+  defaults to 1, and the component count defaults to 3.
+  `PoissonStencilOperator::with_spacing`,
+  `BlockDiagonalPreconditioner::with_physics`,
+  `SimplePreconditioner::with_physics`,
+  `ComponentBlockPreconditioner::with_velocity_components` and
+  `LinearSolverChain::with_saddle_physics` /
+  `with_velocity_components` are the typed extensions.
+  Diagonal guards are `ratio · max |a_ii|` (saddle ratio `1e-14`,
+  multigrid ratio `1e-15`). Chebyshev spectral floors use the same
+  diagonal scale, so the reference tridiagonal's lower bound is `0.2`
+  rather than the old absolute `0.1`.
+  `KinematicViscosity` is still an untagged alias of thermal diffusivity
+  (`TODO(aequitas#231)`).
+
 ### Changed
 
 - [patch] The lock resolves Moirai 0.12.1, which Hephaestus WGPU pulls in

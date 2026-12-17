@@ -14,7 +14,8 @@
 //! on a quiet host and report median + CI from Criterion's standard output.
 
 use athena::{
-    ConvergencePolicy, Gmres, GmresWorkspace, Identity, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, RelativeTolerance,
+    Termination,
     cpu::{CsrOperator, LetoBackend},
 };
 use criterion::{BatchSize, BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
@@ -90,7 +91,11 @@ fn build_case(grid: usize) -> Case {
         Ok(workspace) => workspace,
         Err(error) => panic!("GMRES workspace allocation failed: {error:?}"),
     };
-    let policy = match ConvergencePolicy::new(1.0e-10, 1.0e-8, 4 * unknowns) {
+    let policy = match ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1.0e-10),
+        RelativeTolerance::from_ratio(1.0e-8),
+        4 * unknowns,
+    ) {
         Ok(policy) => policy,
         Err(error) => panic!("pinned convergence policy rejected: {error:?}"),
     };

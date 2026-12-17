@@ -1,6 +1,8 @@
 use core::fmt;
 use eunomia::{NumericElement, RealField};
 
+use super::{AbsoluteTolerance, RelativeTolerance};
+
 /// Invalid convergence-policy reason.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,10 +34,21 @@ impl core::error::Error for InvalidConvergencePolicy {}
 ///
 /// A residual `r` is converged when
 /// `‖r‖₂ <= max(absolute_tolerance, relative_tolerance * ‖b‖₂)`.
+///
+/// The absolute tolerance is a residual magnitude and the relative tolerance
+/// is a dimensionless ratio. Passing one where the other is required does
+/// not compile:
+///
+/// ```compile_fail
+/// use athena_core::{AbsoluteTolerance, ConvergencePolicy, RelativeTolerance};
+/// let absolute = AbsoluteTolerance::from_residual_units(1.0e-8_f64);
+/// let relative = RelativeTolerance::from_ratio(1.0e-6_f64);
+/// let _policy = ConvergencePolicy::new(relative, absolute, 4);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ConvergencePolicy<T> {
-    absolute_tolerance: T,
-    relative_tolerance: T,
+    absolute_tolerance: AbsoluteTolerance<T>,
+    relative_tolerance: RelativeTolerance<T>,
     max_iterations: usize,
     check_interval: usize,
 }
@@ -47,8 +60,8 @@ impl<T: RealField> ConvergencePolicy<T> {
     ///
     /// Returns the exact invalid-policy reason.
     pub fn new(
-        absolute_tolerance: T,
-        relative_tolerance: T,
+        absolute_tolerance: AbsoluteTolerance<T>,
+        relative_tolerance: RelativeTolerance<T>,
         max_iterations: usize,
     ) -> Result<Self, InvalidConvergencePolicy> {
         Self::with_check_interval(absolute_tolerance, relative_tolerance, max_iterations, 1)
@@ -60,17 +73,15 @@ impl<T: RealField> ConvergencePolicy<T> {
     ///
     /// Returns the exact invalid-policy reason.
     pub fn with_check_interval(
-        absolute_tolerance: T,
-        relative_tolerance: T,
+        absolute_tolerance: AbsoluteTolerance<T>,
+        relative_tolerance: RelativeTolerance<T>,
         max_iterations: usize,
         check_interval: usize,
     ) -> Result<Self, InvalidConvergencePolicy> {
+        let absolute = absolute_tolerance.value();
+        let relative = relative_tolerance.ratio();
         let zero = <T as NumericElement>::ZERO;
-        if !absolute_tolerance.is_finite()
-            || !relative_tolerance.is_finite()
-            || absolute_tolerance < zero
-            || relative_tolerance < zero
-        {
+        if !absolute.is_finite() || !relative.is_finite() || absolute < zero || relative < zero {
             return Err(InvalidConvergencePolicy::InvalidTolerance);
         }
         if max_iterations == 0 {
@@ -89,13 +100,13 @@ impl<T: RealField> ConvergencePolicy<T> {
 
     /// Absolute residual tolerance.
     #[must_use]
-    pub const fn absolute_tolerance(&self) -> T {
+    pub const fn absolute_tolerance(&self) -> AbsoluteTolerance<T> {
         self.absolute_tolerance
     }
 
     /// Relative residual tolerance.
     #[must_use]
-    pub const fn relative_tolerance(&self) -> T {
+    pub const fn relative_tolerance(&self) -> RelativeTolerance<T> {
         self.relative_tolerance
     }
 
@@ -116,11 +127,12 @@ impl<T: RealField> ConvergencePolicy<T> {
     /// Compute the effective residual threshold for `right_hand_side_norm`.
     #[must_use]
     pub fn threshold(&self, right_hand_side_norm: T) -> T {
-        let relative = self.relative_tolerance * right_hand_side_norm;
-        if relative > self.absolute_tolerance {
+        let absolute = self.absolute_tolerance.value();
+        let relative = self.relative_tolerance.ratio() * right_hand_side_norm;
+        if relative > absolute {
             relative
         } else {
-            self.absolute_tolerance
+            absolute
         }
     }
 
@@ -129,8 +141,8 @@ impl<T: RealField> ConvergencePolicy<T> {
     /// The caller verifies this threshold is finite and nonnegative.
     pub(crate) const fn with_absolute_threshold(self, threshold: T) -> Self {
         Self {
-            absolute_tolerance: threshold,
-            relative_tolerance: <T as NumericElement>::ZERO,
+            absolute_tolerance: AbsoluteTolerance::from_residual_units(threshold),
+            relative_tolerance: RelativeTolerance::from_ratio(<T as NumericElement>::ZERO),
             ..self
         }
     }
@@ -145,31 +157,49 @@ impl<T: RealField> ConvergencePolicy<T> {
 #[cfg(test)]
 mod tests {
     use super::{ConvergencePolicy, InvalidConvergencePolicy};
+    use crate::{AbsoluteTolerance, RelativeTolerance};
+
+    fn absolute(value: f64) -> AbsoluteTolerance<f64> {
+        AbsoluteTolerance::from_residual_units(value)
+    }
+
+    fn relative(value: f64) -> RelativeTolerance<f64> {
+        RelativeTolerance::from_ratio(value)
+    }
 
     #[test]
     fn validates_every_policy_boundary() {
         assert_eq!(
-            ConvergencePolicy::new(f64::NAN, 0.0, 1),
+            ConvergencePolicy::new(absolute(f64::NAN), relative(0.0), 1),
             Err(InvalidConvergencePolicy::InvalidTolerance)
         );
         assert_eq!(
-            ConvergencePolicy::new(-f64::EPSILON, 0.0, 1),
+            ConvergencePolicy::new(absolute(-f64::EPSILON), relative(0.0), 1),
             Err(InvalidConvergencePolicy::InvalidTolerance)
         );
         assert_eq!(
-            ConvergencePolicy::new(0.0, 0.0, 0),
+            ConvergencePolicy::new(absolute(0.0), relative(0.0), 0),
             Err(InvalidConvergencePolicy::ZeroIterations)
         );
         assert_eq!(
-            ConvergencePolicy::with_check_interval(0.0, 0.0, 1, 0),
+            ConvergencePolicy::with_check_interval(absolute(0.0), relative(0.0), 1, 0),
             Err(InvalidConvergencePolicy::ZeroCheckInterval)
         );
     }
 
     #[test]
     fn combines_absolute_and_relative_thresholds() {
-        let policy = ConvergencePolicy::new(0.25_f64, 0.1, 8).expect("invariant: valid policy");
+        let policy = ConvergencePolicy::new(absolute(0.25), relative(0.1), 8)
+            .expect("invariant: valid policy");
         assert!((policy.threshold(1.0) - 0.25).abs() <= f64::EPSILON);
         assert!((policy.threshold(10.0) - 1.0).abs() <= f64::EPSILON);
+        assert_eq!(
+            policy.absolute_tolerance().value().to_bits(),
+            0.25_f64.to_bits()
+        );
+        assert_eq!(
+            policy.relative_tolerance().ratio().to_bits(),
+            0.1_f64.to_bits()
+        );
     }
 }

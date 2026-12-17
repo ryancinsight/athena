@@ -25,7 +25,10 @@
 //!   and converges to the same analytic point as `f64` within `f32`'s wider
 //!   round-off.
 
-use athena_core::{ConvergencePolicy, Lsqr, LsqrWorkspace, RectangularOperator};
+use athena_core::{
+    AbsoluteTolerance, ConvergencePolicy, Lsqr, LsqrWorkspace, RectangularOperator,
+    RelativeTolerance,
+};
 use athena_leto::{LetoBackend, RectangularCsrOperator};
 use eunomia::RealField;
 use leto::Array1;
@@ -65,8 +68,8 @@ fn vector<T: RealField>(values: &[f64]) -> Array1<T> {
 
 fn policy<T: RealField>(max_iterations: usize) -> ConvergencePolicy<T> {
     ConvergencePolicy::new(
-        T::from_f64(1024.0) * <T as RealField>::EPSILON,
-        T::from_f64(1024.0) * <T as RealField>::EPSILON,
+        AbsoluteTolerance::from_residual_units(T::from_f64(1024.0) * <T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(T::from_f64(1024.0) * <T as RealField>::EPSILON),
         max_iterations,
     )
     .expect("invariant: tolerance is finite and positive")
@@ -368,8 +371,8 @@ where
     let mut workspace = LsqrWorkspace::new(&backend, operator.rows(), operator.columns())
         .expect("invariant: host allocation succeeds");
     let policy = ConvergencePolicy::new(
-        <T as eunomia::NumericElement>::ZERO,
-        <T as eunomia::NumericElement>::ZERO,
+        AbsoluteTolerance::from_residual_units(<T as eunomia::NumericElement>::ZERO),
+        RelativeTolerance::from_ratio(<T as eunomia::NumericElement>::ZERO),
         operator.columns(),
     )
     .expect("invariant: zero tolerances are finite and non-negative");

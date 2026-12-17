@@ -8,7 +8,8 @@
 //! varying-preconditioner case, at `f32` and `f64`.
 
 use athena_core::{
-    ConvergencePolicy, Gmres, GmresWorkspace, KrylovBackend, Preconditioner, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, KrylovBackend, Preconditioner,
+    RelativeTolerance, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend, LetoBackendError};
 use core::cell::Cell;
@@ -148,8 +149,12 @@ where
     // The alternating sequence needs one cycle of two steps to place both
     // coordinate directions; the budget allows a full second cycle so the
     // Krylov completion, not the cap, terminates the solve.
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 4)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        4,
+    )
+    .expect("invariant: tolerance is finite and positive");
 
     // The flexible half: the varying projection keeps the solver inside its
     // theory, and the solve reaches the closed form.

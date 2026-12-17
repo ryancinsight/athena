@@ -6,7 +6,7 @@ use eunomia::{FloatElement, RealField};
 use leto_ops::{CsrMatrix, RealScalar};
 use std::fmt::Debug;
 
-use crate::{AMGHierarchy, ComponentBlockPattern};
+use crate::{AMGHierarchy, ComponentBlockPattern, SaddlePhysics, VelocityComponentCount};
 
 /// Tiered linear solver fallback chain for saddle-point systems arising from
 /// mixed FEM discretizations of incompressible flow.
@@ -18,6 +18,10 @@ use crate::{AMGHierarchy, ComponentBlockPattern};
 pub struct LinearSolverChain<T: RealField + Copy + FloatElement + RealScalar + Debug> {
     /// Convergence policy (tolerances, budget) for all iterative solvers.
     pub(super) policy: ConvergencePolicy<T>,
+    /// Schur viscosity and pressure-mass scale. The default multiplier is one.
+    pub(super) saddle_physics: SaddlePhysics<T>,
+    /// Component-block velocity components. The default is three.
+    pub(super) velocity_components: VelocityComponentCount,
     /// DOF count below which the direct LU solver is preferred.
     ///
     /// Default: 2,048. Direct LU is exact but has `O(n^1.5)` cost; for

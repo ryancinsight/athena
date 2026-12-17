@@ -1,7 +1,10 @@
 //! The existing allocation-instrument lane explicitly runs this ignored
 //! strict contract alongside its full-rank GMRES contract.
 use super::{assert_steady_state, warm};
-use athena_core::{ConvergencePolicy, Gmres, GmresWorkspace, Identity, Termination};
+use athena_core::{
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, RelativeTolerance,
+    Termination,
+};
 use athena_leto::{CsrOperator, LetoBackend};
 use leto::Array1;
 use leto_ops::CsrMatrix;
@@ -28,8 +31,12 @@ fn rank_recovery_reuses_workspace_without_heap_traffic() {
     let rhs = Array1::from_shape_vec([3], vec![1.0, 0.0, 0.0]).expect("exact shape");
     let mut solution = Array1::zeros([3]);
     let mut workspace = GmresWorkspace::<_, 3>::new(&backend, 3).expect("host workspace");
-    let policy =
-        ConvergencePolicy::new(32.0 * f64::EPSILON, 32.0 * f64::EPSILON, 6).expect("valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(32.0 * f64::EPSILON),
+        RelativeTolerance::from_ratio(32.0 * f64::EPSILON),
+        6,
+    )
+    .expect("valid policy");
     let report = Gmres::<LetoBackend<f64>, 3>::solve_into(
         &backend,
         &operator,

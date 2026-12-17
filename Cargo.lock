@@ -122,8 +122,9 @@ dependencies = [
 
 [[package]]
 name = "athena-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
+ "aequitas",
  "eunomia",
  "tracing",
  "tracing-subscriber",
@@ -131,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "athena-hephaestus"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "athena-core",
  "bytemuck",
@@ -143,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "athena-krylov"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "athena-core",
  "athena-hephaestus",
@@ -158,8 +159,9 @@ dependencies = [
 
 [[package]]
 name = "athena-leto"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
+ "aequitas",
  "athena-core",
  "eunomia",
  "leto",

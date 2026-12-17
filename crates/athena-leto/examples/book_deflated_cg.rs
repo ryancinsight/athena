@@ -15,7 +15,10 @@ extern crate athena_leto;
 extern crate leto;
 extern crate leto_ops;
 
-use athena_core::{CgWorkspace, ConvergencePolicy, DeflatedCg, DeflationSubspace, Termination};
+use athena_core::{
+    AbsoluteTolerance, CgWorkspace, ConvergencePolicy, DeflatedCg, DeflationSubspace,
+    RelativeTolerance, Termination,
+};
 use athena_leto::{CsrOperator, LetoBackend};
 use leto::Array1;
 use leto_ops::CsrMatrix;
@@ -68,8 +71,12 @@ fn main() {
     let mut workspace = CgWorkspace::new(&backend, 5).expect("workspace allocation");
     // The complement spectrum has three values, so the CG phase needs at most
     // three iterations; one spare lets finite termination, not the cap, end it.
-    let policy = ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 4)
-        .expect("tolerances are finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        4,
+    )
+    .expect("tolerances are finite and positive");
 
     let report = DeflatedCg::<LetoBackend<f64>>::solve_into(
         &backend,

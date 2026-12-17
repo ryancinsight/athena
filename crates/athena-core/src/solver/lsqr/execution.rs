@@ -312,7 +312,7 @@ where
         // residual bounded away from zero, so only this criterion can report
         // its optimum.
         if state.residual > zero
-            && normal_residual <= self.policy.relative_tolerance() * state.residual
+            && normal_residual <= self.policy.relative_tolerance().ratio() * state.residual
         {
             return Ok(Step::Complete(state.report(Termination::NormalEquations)));
         }

@@ -4,9 +4,12 @@
 //! every value is decided once at `AMGConfig` construction and read by the
 //! coarsening, interpolation, cycle, and smoother modules.
 
+use aequitas::systems::si::quantities::Dimensionless;
+use eunomia::FloatElement;
+
 /// Configuration for the algebraic multigrid preconditioner.
 #[derive(Debug, Clone)]
-pub struct AMGConfig {
+pub struct AMGConfig<T> {
     /// Maximum number of levels in the hierarchy.
     pub max_levels: usize,
     /// Minimum size for the coarsest level.
@@ -23,21 +26,21 @@ pub struct AMGConfig {
     pub pre_smooth_iterations: usize,
     /// Number of post-smoothing iterations.
     pub post_smooth_iterations: usize,
-    /// Relaxation parameter for smoothers.
-    pub relaxation_factor: f64,
+    /// Dimensionless relaxation parameter for smoothers.
+    pub relaxation_factor: Dimensionless<T>,
     /// Chebyshev semi-iteration degree; the spectral bounds are estimated
     /// from each level's matrix by
     /// [`ChebyshevSmoother::estimate_eigenvalues`](super::smoothers::ChebyshevSmoother::estimate_eigenvalues)
     /// (Gershgorin). The default matches the degree the smoother tests
     /// validate.
     pub chebyshev_degree: usize,
-    /// Strength threshold for coarsening.
-    pub strength_threshold: f64,
+    /// Dimensionless strength threshold for coarsening.
+    pub strength_threshold: Dimensionless<T>,
     /// Maximum number of interpolation points.
     pub max_interpolation_points: usize,
 }
 
-impl Default for AMGConfig {
+impl<T: FloatElement> Default for AMGConfig<T> {
     fn default() -> Self {
         Self {
             max_levels: 10,
@@ -48,12 +51,19 @@ impl Default for AMGConfig {
             smoother_type: SmootherType::GaussSeidel,
             pre_smooth_iterations: 2,
             post_smooth_iterations: 2,
-            relaxation_factor: 1.0,
+            relaxation_factor: Dimensionless::from_base(<T as FloatElement>::from_f64(1.0)),
             chebyshev_degree: 3,
-            strength_threshold: 0.25,
+            strength_threshold: Dimensionless::from_base(<T as FloatElement>::from_f64(0.25)),
             max_interpolation_points: 4,
         }
     }
+}
+
+/// Second HMIS strength ratio. It is already a dimensionless fraction of the
+/// primary strength threshold.
+#[must_use]
+pub(crate) fn hmis_aggressive_strength<T: FloatElement>() -> Dimensionless<T> {
+    Dimensionless::from_base(<T as FloatElement>::from_f64(0.5))
 }
 
 /// Coarsening strategy for AMG.

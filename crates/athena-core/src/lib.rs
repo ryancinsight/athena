@@ -24,15 +24,21 @@ pub mod operator;
 pub mod preconditioner;
 /// Allocation-free iteration and solve reports.
 pub mod report;
+/// One-time matrix scale for relative guards.
+pub mod scale;
 /// Iterative solver implementations.
 pub mod solver;
 
 pub use backend::KrylovBackend;
-pub use convergence::{ConvergencePolicy, InvalidConvergencePolicy, residual_noise_floor};
+pub use convergence::{
+    AbsoluteTolerance, ConvergencePolicy, InvalidConvergencePolicy, RelativeTolerance,
+    residual_noise_floor,
+};
 pub use error::SolveError;
 pub use operator::{LinearOperator, RectangularOperator};
 pub use preconditioner::{Identity, Preconditioner};
 pub use report::{IterationObserver, IterationState, NoObserver, SolveReport, Termination};
+pub use scale::MatrixScale;
 pub use solver::{
     BiCgStab, BiCgStabWorkspace, Cg, CgWorkspace, Chebyshev, ChebyshevWorkspace, DeflatedCg,
     DeflatedOperator, DeflationSubspace, DeflationSubspaceError, Gmres, GmresWorkspace, Lsqr,

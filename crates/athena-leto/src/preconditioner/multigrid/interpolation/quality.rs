@@ -132,12 +132,19 @@ pub struct InterpolationQuality {
 }
 
 impl InterpolationQuality {
-    /// Check if interpolation quality is acceptable
+    /// Check if interpolation quality is acceptable.
+    ///
+    /// The row-sum and constant-preservation limits are dimensionless: the
+    /// operators are constructed to reproduce the constant vector.
     #[must_use]
     pub fn is_acceptable(&self) -> bool {
-        (self.avg_coarse_row_sum - 1.0).abs() < 1e-10
-            && (self.avg_fine_row_sum - 1.0).abs() < 1e-10
-            && self.constant_preservation_error < 1e-6
-            && self.sparsity_ratio < 0.1 // Less than 10% non-zeros
+        use aequitas::systems::si::quantities::Dimensionless;
+        let row_sum_limit = Dimensionless::from_base(1.0e-10);
+        let constant_limit = Dimensionless::from_base(1.0e-6);
+        let sparsity_limit = Dimensionless::from_base(0.1);
+        Dimensionless::from_base((self.avg_coarse_row_sum - 1.0).abs()) < row_sum_limit
+            && Dimensionless::from_base((self.avg_fine_row_sum - 1.0).abs()) < row_sum_limit
+            && Dimensionless::from_base(self.constant_preservation_error) < constant_limit
+            && Dimensionless::from_base(self.sparsity_ratio) < sparsity_limit
     }
 }

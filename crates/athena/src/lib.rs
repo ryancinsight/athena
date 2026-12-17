@@ -7,9 +7,13 @@
 //! # Examples
 //!
 //! ```
-//! use athena::ConvergencePolicy;
+//! use athena::{AbsoluteTolerance, ConvergencePolicy, RelativeTolerance};
 //!
-//! let policy = ConvergencePolicy::new(1.0e-12_f64, 1.0e-10, 100)?;
+//! let policy = ConvergencePolicy::new(
+//!     AbsoluteTolerance::from_residual_units(1.0e-12_f64),
+//!     RelativeTolerance::from_ratio(1.0e-10),
+//!     100,
+//! )?;
 //! assert_eq!(policy.max_iterations(), 100);
 //! # Ok::<(), athena::InvalidConvergencePolicy>(())
 //! ```

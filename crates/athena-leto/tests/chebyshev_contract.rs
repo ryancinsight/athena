@@ -5,8 +5,8 @@
 //! analytic damping bound `1/T_k(μ)`, at `f32` and `f64`.
 
 use athena_core::{
-    Chebyshev, ChebyshevWorkspace, ConvergencePolicy, SolveReport, SpectralBounds,
-    SpectralBoundsError, Termination,
+    AbsoluteTolerance, Chebyshev, ChebyshevWorkspace, ConvergencePolicy, RelativeTolerance,
+    SolveReport, SpectralBounds, SpectralBoundsError, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::{FloatElement, NumericElement, RealField};
@@ -67,8 +67,12 @@ where
     // The budget follows the damping bound: reaching an epsilon-scaled
     // threshold needs T_k(mu) above 1/eps, i.e. k*acosh(mu) ~ 33 for
     // mu = 7/3, so k ~ 23; the budget carries that with margin.
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 28)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        28,
+    )
+    .expect("invariant: tolerance is finite and positive");
 
     let report = Chebyshev::<LetoBackend<T>>::solve_into(
         &backend,
@@ -134,7 +138,12 @@ fn chebyshev_damps_the_high_frequency_residual_to_the_analytic_bound() {
         ChebyshevWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
     let bounds =
         SpectralBounds::new(1.0, 8.0).expect("invariant: exact spectral interval is valid");
-    let policy = ConvergencePolicy::new(0.0, 0.0, steps).expect("invariant: exact policy is valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(0.0),
+        steps,
+    )
+    .expect("invariant: exact policy is valid");
 
     let report = Chebyshev::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -216,8 +225,12 @@ where
             ChebyshevWorkspace::new(&backend, dimension).expect("invariant: allocation");
         let bounds =
             SpectralBounds::new(T::ONE, T::ONE).expect("invariant: singleton interval is accepted");
-        let policy =
-            ConvergencePolicy::new(T::EPSILON, T::ZERO, 1).expect("invariant: one exact step");
+        let policy = ConvergencePolicy::new(
+            AbsoluteTolerance::from_residual_units(T::EPSILON),
+            RelativeTolerance::from_ratio(T::ZERO),
+            1,
+        )
+        .expect("invariant: one exact step");
         let report = Chebyshev::<LetoBackend<T>>::solve_into(
             &backend,
             &operator,
@@ -256,7 +269,12 @@ where
     let operator = CsrOperator::new(matrix).expect("invariant: square");
     let rhs = Array1::from_shape_vec([1], vec![T::ONE]).expect("invariant: shape");
     let mut workspace = ChebyshevWorkspace::new(&backend, 1).expect("invariant: allocation");
-    let policy = ConvergencePolicy::new(T::ZERO, T::EPSILON, 3).expect("invariant: valid");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(T::ZERO),
+        RelativeTolerance::from_ratio(T::EPSILON),
+        3,
+    )
+    .expect("invariant: valid");
     for maximum in [T::ONE, T::ONE + T::EPSILON] {
         for initial in [T::ZERO, T::from_f64(0.5), T::ONE] {
             let mut solution =
@@ -319,8 +337,12 @@ where
     let overflowing_scale = T::ONE / <T as RealField>::max_value() / two;
     let overflowing_bounds = SpectralBounds::new(overflowing_scale, overflowing_scale)
         .expect("invariant: the reciprocal of the largest finite value is positive and finite");
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 4)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        4,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let mut overflowed = Array1::zeros([3]);
     let overflow = Chebyshev::<LetoBackend<T>>::solve_into(
         &backend,

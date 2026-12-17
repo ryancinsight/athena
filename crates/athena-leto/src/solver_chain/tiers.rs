@@ -102,7 +102,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
                 x.fill(<T as NumericElement>::ZERO);
             }
         };
-        let simple = SimplePreconditioner::new(matrix, n_velocity_dof, n_pressure_dof);
+        let simple = SimplePreconditioner::with_physics(
+            matrix,
+            n_velocity_dof,
+            n_pressure_dof,
+            self.saddle_physics,
+        );
         if self.tier(
             "LinearSolverChain(warm): GMRES+SIMPLE",
             matrix,
@@ -114,10 +119,11 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         ) {
             return true;
         }
-        let component = ComponentBlockPreconditioner::new_with_cache(
+        let component = ComponentBlockPreconditioner::with_velocity_components_cache(
             matrix,
             n_velocity_dof,
             n_pressure_dof,
+            self.velocity_components,
             &mut state.component,
         );
         if self.tier(
@@ -131,15 +137,25 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         ) {
             return true;
         }
-        let block_built =
-            BlockDiagonalPreconditioner::new(matrix, n_velocity_dof, n_pressure_dof).is_ok();
+        let block_built = BlockDiagonalPreconditioner::with_physics(
+            matrix,
+            n_velocity_dof,
+            n_pressure_dof,
+            self.saddle_physics,
+        )
+        .is_ok();
         if self.tier(
             "LinearSolverChain(warm): GMRES+BlockDiag",
             matrix,
             rhs,
             x,
             restart,
-            BlockDiagonalPreconditioner::new(matrix, n_velocity_dof, n_pressure_dof),
+            BlockDiagonalPreconditioner::with_physics(
+                matrix,
+                n_velocity_dof,
+                n_pressure_dof,
+                self.saddle_physics,
+            ),
             reset,
         ) {
             return true;

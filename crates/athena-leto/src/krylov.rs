@@ -309,8 +309,12 @@ mod tests {
             } else {
                 recorded_floor
             };
-            let policy = ConvergencePolicy::new(tolerance, <$t as NumericElement>::ZERO, 20)
-                .expect("invariant: derived tolerance and budget are valid");
+            let policy = ConvergencePolicy::new(
+                athena_core::AbsoluteTolerance::from_residual_units(tolerance),
+                athena_core::RelativeTolerance::from_ratio(<$t as NumericElement>::ZERO),
+                20,
+            )
+            .expect("invariant: derived tolerance and budget are valid");
             let mut workspace =
                 KrylovWorkspace::new(30, 2).expect("invariant: small workspace allocates");
 

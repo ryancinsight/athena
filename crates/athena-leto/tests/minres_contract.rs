@@ -7,8 +7,8 @@
 //! test is negative), at `f32` and `f64`.
 
 use athena_core::{
-    Cg, CgWorkspace, ConvergencePolicy, Identity, Minres, MinresWorkspace, SolveError, SolveReport,
-    Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Identity, Minres, MinresWorkspace,
+    RelativeTolerance, SolveError, SolveReport, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::{FloatElement, RealField};
@@ -104,8 +104,12 @@ where
     // The operator has two distinct eigenvalues, so the Krylov space is
     // complete after two Lanczos steps; the policy budget is set to three to
     // leave the completion of the space to the recurrence rather than the cap.
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 3)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        3,
+    )
+    .expect("invariant: tolerance is finite and positive");
 
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
@@ -190,8 +194,12 @@ where
     )
     .expect("invariant: vector shape is exact");
     let mut solution = Array1::zeros([3]);
-    let policy = ConvergencePolicy::new(<T as RealField>::EPSILON, <T as RealField>::EPSILON, 4)
-        .expect("invariant: tolerance is finite and positive");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(<T as RealField>::EPSILON),
+        RelativeTolerance::from_ratio(<T as RealField>::EPSILON),
+        4,
+    )
+    .expect("invariant: tolerance is finite and positive");
     let report = Minres::<LetoBackend<T>>::solve_into(
         &backend,
         &operator,
@@ -314,7 +322,12 @@ where
     let backend = LetoBackend::<T>::default();
     let operator = CsrOperator::new(nullspace_guess::matrix()).expect("square operator");
     let mut workspace = MinresWorkspace::new(&backend, 2).expect("workspace");
-    let policy = ConvergencePolicy::new(zero, zero, 1).expect("exact convergence");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(zero),
+        RelativeTolerance::from_ratio(zero),
+        1,
+    )
+    .expect("exact convergence");
 
     // `Converged` recomputes `b − A x`, one operator application beyond the
     // seed and each step; `InitialResidual` stops after the seed.
@@ -371,8 +384,12 @@ fn minres_reports_inconsistency_as_breakdown() {
     let mut solution = Array1::zeros([2]);
     let mut workspace =
         MinresWorkspace::new(&backend, 2).expect("invariant: host allocation succeeds");
-    let policy =
-        ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 10).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        10,
+    )
+    .expect("invariant: valid policy");
 
     let report = Minres::<LetoBackend<f64>>::solve_into(
         &backend,
@@ -399,8 +416,12 @@ fn minres_reports_dimension_mismatch() {
     let mut solution = Array1::zeros([1]);
     let mut workspace =
         MinresWorkspace::new(&backend, 1).expect("invariant: host allocation succeeds");
-    let policy =
-        ConvergencePolicy::new(f64::EPSILON, f64::EPSILON, 2).expect("invariant: valid policy");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(f64::EPSILON),
+        RelativeTolerance::from_ratio(f64::EPSILON),
+        2,
+    )
+    .expect("invariant: valid policy");
 
     let failure = Minres::<LetoBackend<f64>>::solve_into(
         &backend,

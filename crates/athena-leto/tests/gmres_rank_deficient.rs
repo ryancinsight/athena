@@ -1,7 +1,7 @@
 //! Attainable rank-deficient Arnoldi factors and checked GMRES telemetry.
 use athena_core::{
-    ConvergencePolicy, Gmres, GmresWorkspace, Identity, IterationObserver, IterationState,
-    SolveReport, Termination,
+    AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, IterationObserver,
+    IterationState, RelativeTolerance, SolveReport, Termination,
 };
 use athena_leto::{CsrOperator, LetoBackend};
 use eunomia::RealField;
@@ -62,8 +62,13 @@ where
         let solution = Array1::zeros([3]);
         let workspace = GmresWorkspace::<_, 3>::new(&backend, 3).expect("host workspace");
         let tolerance = T::from_f64(32.0) * <T as RealField>::EPSILON;
-        let policy = ConvergencePolicy::with_check_interval(tolerance, tolerance, 6, interval)
-            .expect("valid policy");
+        let policy = ConvergencePolicy::with_check_interval(
+            AbsoluteTolerance::from_residual_units(tolerance),
+            RelativeTolerance::from_ratio(tolerance),
+            6,
+            interval,
+        )
+        .expect("valid policy");
         (backend, operator, rhs, solution, workspace, policy)
     };
     let mut history = History(Vec::new());
