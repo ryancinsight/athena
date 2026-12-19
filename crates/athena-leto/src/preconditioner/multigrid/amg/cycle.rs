@@ -629,10 +629,10 @@ mod tests {
                     column
                 })
                 .collect();
-            for row in 0..size {
-                assert!(columns[row][row] > 0.0);
-                for col in 0..size {
-                    assert!((columns[col][row] - columns[row][col]).abs() < 1.0e-13);
+            for (row, row_column) in columns.iter().enumerate() {
+                assert!(row_column[row] > 0.0);
+                for (col, column) in columns.iter().enumerate() {
+                    assert!((column[row] - row_column[col]).abs() < 1.0e-13);
                 }
             }
         }
@@ -660,7 +660,7 @@ mod tests {
                 CycleType::WCycle,
                 [
                     5.529_481_142_256_451,
-                    18.431_275_005_878_341,
+                    18.431_275_005_878_34,
                     3.968_528_023_314_934,
                 ],
             ),

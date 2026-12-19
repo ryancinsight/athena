@@ -206,14 +206,12 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
 
         for i in 0..levels.len() - 1 {
             let current = &levels[i];
-            let (restriction, interpolation) = match (&current.restriction, &current.interpolation)
-            {
-                (Some(r), Some(p)) => (r, p),
-                _ => {
-                    return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
-                        "Missing transfer operators".to_string(),
-                    )));
-                }
+            let (Some(restriction), Some(interpolation)) =
+                (&current.restriction, &current.interpolation)
+            else {
+                return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
+                    "Missing transfer operators".to_string(),
+                )));
             };
             let temp = sparse_product(restriction, &current.matrix)?;
             let coarse_matrix = sparse_product(&temp, interpolation)?;
@@ -223,8 +221,12 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             levels[i + 1].smoother = smoother;
         }
 
-        let factor =
-            prepare_coarse_factor(&levels.last().expect("invariant: nonempty hierarchy").matrix)?;
+        let Some(coarsest) = levels.last() else {
+            return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
+                "AMG hierarchy not initialized".to_string(),
+            )));
+        };
+        let factor = prepare_coarse_factor(&coarsest.matrix)?;
         self.levels = levels;
         self.coarse_factor = Some(factor);
         self.compute_complexities();
