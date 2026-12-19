@@ -421,3 +421,66 @@ fn repeated_deflated_operator_applications_allocate_nothing_after_construction()
         &[0.0, 1.5]
     );
 }
+
+#[test]
+#[ignore = "strict zero-traffic contract; explicitly run by the hosted allocation-instrument job with MALLOC_ARENA_MAX=1"]
+fn repeated_complex_gmres_and_rank_recovery_allocate_nothing() {
+    use athena_core::{Complex64, ComplexIdentity, Termination};
+    use athena_leto::{BorrowedComplexDenseOperator, BorrowedComplexJacobi, ComplexGmresWorkspace};
+
+    warm();
+    let diagonal = [Complex64::new(2.0, 1.0), Complex64::new(3.0, -2.0)];
+    let matrix = [diagonal[0], Complex64::ZERO, Complex64::ZERO, diagonal[1]];
+    let operator = BorrowedComplexDenseOperator::new(2, &matrix).expect("square");
+    let singular = [
+        Complex64::new(0.0, 1.0),
+        Complex64::ZERO,
+        Complex64::ZERO,
+        Complex64::ZERO,
+    ];
+    let rank_one = BorrowedComplexDenseOperator::new(2, &singular).expect("square");
+    let rhs = [Complex64::new(1.0, 2.0), Complex64::new(-3.0, 1.0)];
+    let inconsistent = [Complex64::new(2.0, 1.0), Complex64::ONE];
+    let mut workspace = ComplexGmresWorkspace::new(2, 2).expect("workspace");
+    let mut solution = [Complex64::ZERO; 2];
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(0.0),
+        RelativeTolerance::from_ratio(1.0e-12),
+        2,
+    )
+    .expect("valid policy");
+
+    let mut solve_pair = || {
+        solution.fill(Complex64::ZERO);
+        let jacobi = BorrowedComplexJacobi::new(&diagonal).expect("valid diagonal");
+        let report = workspace
+            .solve(&operator, &jacobi, &rhs, &mut solution, policy)
+            .expect("complex solve");
+        assert!(report.converged());
+        for (index, entry) in solution.iter().enumerate() {
+            assert!((*entry * diagonal[index] - rhs[index]).norm() < 1.0e-12);
+        }
+
+        solution.fill(Complex64::ZERO);
+        let report = workspace
+            .solve(
+                &rank_one,
+                &ComplexIdentity,
+                &inconsistent,
+                &mut solution,
+                policy,
+            )
+            .expect("rank-deficient solve");
+        assert_eq!(report.termination, Termination::Breakdown);
+        assert_eq!(report.iterations, 2);
+        assert!((report.final_residual_norm - 1.0).abs() < 1.0e-12);
+        assert!((solution[0] - Complex64::new(1.0, -2.0)).norm() < 1.0e-12);
+    };
+    solve_pair();
+    let ((), change) = measure(|| {
+        for _ in 0..16 {
+            solve_pair();
+        }
+    });
+    assert_steady_state(change);
+}
