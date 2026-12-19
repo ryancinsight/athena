@@ -1,0 +1,53 @@
+name: Release qualification
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/rust-release.yml
+      - .github/workflows/release-qualification.yml
+      - scripts/check_release_cohort.py
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Rehearse release cohort
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          toolchain: 1.97.0
+      - name: Validate cohort against manifests
+        id: cohort
+        run: |
+          cohort="$(python3 scripts/check_release_cohort.py --emit-json)"
+          printf 'json=%s\n' "$cohort" >> "$GITHUB_OUTPUT"
+      # Same read-only planner as rust-release.yml; no upload, tagging, or deployment.
+      - name: Select and verify the pending set
+        id: plan
+        uses: ryancinsight/atlas/.github/actions/crates-pending@4afb6483587438cb41aba1aa11adde826da29bda
+        with:
+          command: plan
+          owner: ryancinsight
+          cohort-json: ${{ steps.cohort.outputs.json }}
+
+  semver:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@4afb6483587438cb41aba1aa11adde826da29bda
+    permissions:
+      contents: read
+    with:
+      release-gate: true
+      package: ${{ needs.plan.outputs.packages }}
+      baseline-source: locked-registry
+      rust-toolchain: 1.97.0
+      atlas-ref: 4afb6483587438cb41aba1aa11adde826da29bda
