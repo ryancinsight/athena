@@ -44,3 +44,10 @@ pub use solver::{
     DeflatedOperator, DeflationSubspace, DeflationSubspaceError, Gmres, GmresWorkspace, Lsqr,
     LsqrWorkspace, Minres, MinresWorkspace, SpectralBounds, SpectralBoundsError,
 };
+/// Host-native complex linear operators and flexible GMRES.
+pub mod complex;
+pub use complex::{
+    Complex64, ComplexGmresWorkspace, ComplexIdentity, ComplexLinearOperator,
+    ComplexPreconditioner, ComplexWorkspaceError,
+};
+

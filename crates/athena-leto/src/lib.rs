@@ -44,3 +44,7 @@ pub use preconditioner::{
     validate_interpolation_operator, validate_restriction_operator,
 };
 pub use solver_chain::{LinearSolverChain, LinearSolverState};
+/// Native complex Leto host operators and preconditioners.
+pub mod complex;
+pub use complex::{BorrowedComplexDenseOperator, ComplexGmresWorkspace, ComplexIdentity, ComplexJacobi};
+
