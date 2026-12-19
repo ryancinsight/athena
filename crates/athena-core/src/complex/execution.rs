@@ -48,7 +48,7 @@ impl Rotation {
     };
 
     /// Unitary complex Givens rotation [c s; -conj(s) c].
-    fn from_pair(upper: Complex64, lower: Complex64) -> Result<Self, Termination> {
+    pub(super) fn from_pair(upper: Complex64, lower: Complex64) -> Result<Self, Termination> {
         if !finite(upper) || !finite(lower) {
             return Err(Termination::NonFinite);
         }
@@ -78,7 +78,7 @@ impl Rotation {
         })
     }
 
-    fn apply(self, upper: Complex64, lower: Complex64) -> (Complex64, Complex64) {
+    pub(super) fn apply(self, upper: Complex64, lower: Complex64) -> (Complex64, Complex64) {
         (
             upper.scale(self.cosine) + self.sine * lower,
             lower.scale(self.cosine) - self.sine.conj() * upper,
@@ -241,7 +241,14 @@ impl ComplexGmresWorkspace {
         for row in (0..count).rev() {
             let diagonal = self.hessenberg[row * stride + row];
             if diagonal.norm() <= floor {
-                return Err(Termination::Breakdown);
+                return super::rank_deficient::solve(
+                    &mut self.hessenberg,
+                    &mut self.transformed,
+                    &mut self.coefficients,
+                    &mut self.permutation,
+                    stride,
+                    count,
+                );
             }
             let mut value = self.transformed[row];
             for column in row + 1..count {

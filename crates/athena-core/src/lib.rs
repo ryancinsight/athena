@@ -14,6 +14,8 @@ extern crate alloc;
 
 /// Backend contracts.
 pub mod backend;
+/// Host-native complex linear operators and flexible GMRES.
+pub mod complex;
 /// Convergence policy.
 pub mod convergence;
 /// Solver error vocabulary.
@@ -30,6 +32,10 @@ pub mod scale;
 pub mod solver;
 
 pub use backend::KrylovBackend;
+pub use complex::{
+    Complex64, ComplexGmresWorkspace, ComplexIdentity, ComplexLinearOperator,
+    ComplexPreconditioner, ComplexWorkspaceError,
+};
 pub use convergence::{
     AbsoluteTolerance, ConvergencePolicy, InvalidConvergencePolicy, RelativeTolerance,
     residual_noise_floor,
@@ -44,10 +50,3 @@ pub use solver::{
     DeflatedOperator, DeflationSubspace, DeflationSubspaceError, Gmres, GmresWorkspace, Lsqr,
     LsqrWorkspace, Minres, MinresWorkspace, SpectralBounds, SpectralBoundsError,
 };
-/// Host-native complex linear operators and flexible GMRES.
-pub mod complex;
-pub use complex::{
-    Complex64, ComplexGmresWorkspace, ComplexIdentity, ComplexLinearOperator,
-    ComplexPreconditioner, ComplexWorkspaceError,
-};
-

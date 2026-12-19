@@ -24,6 +24,7 @@ pub struct ComplexGmresWorkspace {
     pub(super) rotations: Vec<Rotation>,
     pub(super) transformed: Vec<Complex64>,
     pub(super) coefficients: Vec<Complex64>,
+    pub(super) permutation: Vec<usize>,
     pub(super) residual: Vec<Complex64>,
     pub(super) work: Vec<Complex64>,
     candidate: Vec<Complex64>,
@@ -59,6 +60,7 @@ impl ComplexGmresWorkspace {
             rotations: filled(restart, Rotation::IDENTITY)?,
             transformed: filled(rows, ZERO)?,
             coefficients: filled(restart, ZERO)?,
+            permutation: filled(restart, 0)?,
             residual: filled(dimension, ZERO)?,
             work: filled(dimension, ZERO)?,
             candidate: filled(dimension, ZERO)?,
@@ -91,6 +93,7 @@ impl ComplexGmresWorkspace {
             + self.candidate.capacity();
         complex * core::mem::size_of::<Complex64>()
             + self.rotations.capacity() * core::mem::size_of::<Rotation>()
+            + self.permutation.capacity() * core::mem::size_of::<usize>()
     }
 
     /// Solve A x = b, modifying the supplied initial iterate.
@@ -98,10 +101,13 @@ impl ComplexGmresWorkspace {
     /// The Arnoldi residual estimate determines when to attempt an update;
     /// only a freshly evaluated unpreconditioned norm of `b - A x` can report
     /// convergence. True residuals are evaluated after every restart or
-    /// early cycle exit. A deficient reduced factor reports breakdown rather
-    /// than claiming convergence or dividing by an unresolved pivot; the
-    /// last committed iterate is retained. Iterations never exceed the
+    /// early cycle exit. A deficient reduced factor is recovered using
+    /// column-pivoted unitary QR, giving a basic rank-truncated correction
+    /// rather than a minimum-norm solution. A failed numerical update
+    /// preserves the last committed iterate. Iterations never exceed the
     /// supplied policy's exact budget, including partial final restarts.
+    /// The policy check interval pertains to iteration observers, which this
+    /// slice-based interface does not currently expose.
     ///
     /// # Errors
     /// Returns a dimension or operator execution error.

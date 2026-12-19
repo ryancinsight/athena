@@ -100,9 +100,7 @@ impl ComplexJacobi {
         let mut diagonal = Vec::new();
         diagonal.try_reserve_exact(dimension).map_err(|_| ComplexWorkspaceError::Allocation)?;
         for value in pivots {
-            if !value.re.is_finite() || !value.im.is_finite() || (value.re == 0.0 && value.im == 0.0) {
-                return Err(ComplexWorkspaceError::InvalidDiagonal);
-            }
+            validate_pivot(value)?;
             diagonal.push(value);
         }
         Ok(Self { diagonal })
@@ -115,12 +113,61 @@ impl ComplexPreconditioner for ComplexJacobi {
         input: &[Complex64],
         output: &mut [Complex64],
     ) -> Result<(), ComplexWorkspaceError> {
-        if input.len() != self.diagonal.len() || output.len() != input.len() {
-            return Err(ComplexWorkspaceError::InvalidShape);
-        }
-        for ((target, value), pivot) in output.iter_mut().zip(input).zip(&self.diagonal) {
-            *target = *value / *pivot;
-        }
-        Ok(())
+        apply_diagonal(&self.diagonal, input, output)
     }
 }
+
+/// Allocation-free right Jacobi preconditioner over a validated, caller-owned
+/// complex diagonal. Construct a fresh borrow when coefficients change.
+#[derive(Clone, Copy, Debug)]
+pub struct BorrowedComplexJacobi<'a> {
+    diagonal: &'a [Complex64],
+}
+
+impl<'a> BorrowedComplexJacobi<'a> {
+    /// Validate and borrow the complex diagonal, without copying it.
+    ///
+    /// # Errors
+    /// Rejects an empty diagonal or any zero/nonfinite pivot.
+    pub fn new(diagonal: &'a [Complex64]) -> Result<Self, ComplexWorkspaceError> {
+        if diagonal.is_empty() {
+            return Err(ComplexWorkspaceError::InvalidShape);
+        }
+        for &value in diagonal {
+            validate_pivot(value)?;
+        }
+        Ok(Self { diagonal })
+    }
+}
+
+impl ComplexPreconditioner for BorrowedComplexJacobi<'_> {
+    fn apply(
+        &self,
+        input: &[Complex64],
+        output: &mut [Complex64],
+    ) -> Result<(), ComplexWorkspaceError> {
+        apply_diagonal(self.diagonal, input, output)
+    }
+}
+
+fn validate_pivot(value: Complex64) -> Result<(), ComplexWorkspaceError> {
+    if !value.re.is_finite() || !value.im.is_finite() || (value.re == 0.0 && value.im == 0.0) {
+        return Err(ComplexWorkspaceError::InvalidDiagonal);
+    }
+    Ok(())
+}
+
+fn apply_diagonal(
+    diagonal: &[Complex64],
+    input: &[Complex64],
+    output: &mut [Complex64],
+) -> Result<(), ComplexWorkspaceError> {
+    if input.len() != diagonal.len() || output.len() != input.len() {
+        return Err(ComplexWorkspaceError::InvalidShape);
+    }
+    for ((target, value), pivot) in output.iter_mut().zip(input).zip(diagonal) {
+        *target = *value / *pivot;
+    }
+    Ok(())
+}
+
