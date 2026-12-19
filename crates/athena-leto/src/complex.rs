@@ -180,4 +180,3 @@ fn apply_diagonal(
     }
     Ok(())
 }
-
