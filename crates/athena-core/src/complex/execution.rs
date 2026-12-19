@@ -52,8 +52,12 @@ impl Rotation {
         if !finite(upper) || !finite(lower) {
             return Err(Termination::NonFinite);
         }
-        let scale = upper.re.abs().max(upper.im.abs())
-            .max(lower.re.abs()).max(lower.im.abs());
+        let scale = upper
+            .re
+            .abs()
+            .max(upper.im.abs())
+            .max(lower.re.abs())
+            .max(lower.im.abs());
         if scale == 0.0 {
             return Ok(Self::IDENTITY);
         }
@@ -133,13 +137,19 @@ impl ComplexGmresWorkspace {
         let dimension = self.dimension();
         for column in 0..limit {
             let range = column * dimension..(column + 1) * dimension;
-            preconditioner.apply(&self.basis[range.clone()], &mut self.directions[range.clone()])
+            preconditioner
+                .apply(
+                    &self.basis[range.clone()],
+                    &mut self.directions[range.clone()],
+                )
                 .map_err(SolveError::Backend)?;
             state.preconditioner_applications += 1;
             if !self.directions[range.clone()].iter().copied().all(finite) {
                 return Ok(Err(Termination::NonFinite));
             }
-            operator.apply(&self.directions[range], &mut self.work).map_err(SolveError::Backend)?;
+            operator
+                .apply(&self.directions[range], &mut self.work)
+                .map_err(SolveError::Backend)?;
             state.operator_applications += 1;
             state.iterations += 1;
             let happy = match self.orthogonalize(column) {
@@ -171,10 +181,18 @@ impl ComplexGmresWorkspace {
         // Twice-modified Gram–Schmidt. Leto's general dot is bilinear, not
         // Hermitian; conjugation here is part of complex Arnoldi's recurrence.
         for _ in 0..2 {
-            for (row, basis) in self.basis.chunks_exact(dimension).take(column + 1).enumerate() {
-                let coefficient = basis.iter().zip(&self.work).fold(ZERO, |sum, (basis_entry, work_entry)| {
-                    sum + basis_entry.conj() * *work_entry
-                });
+            for (row, basis) in self
+                .basis
+                .chunks_exact(dimension)
+                .take(column + 1)
+                .enumerate()
+            {
+                let coefficient = basis
+                    .iter()
+                    .zip(&self.work)
+                    .fold(ZERO, |sum, (basis_entry, work_entry)| {
+                        sum + basis_entry.conj() * *work_entry
+                    });
                 if !finite(coefficient) {
                     return Err(Termination::NonFinite);
                 }
@@ -192,13 +210,14 @@ impl ComplexGmresWorkspace {
         // Relative to the input column's magnitude; do not use an absolute
         // cutoff, which would reject a perfectly scaled small system.
         let steps = <f64 as FloatElement>::from_count(column + 1);
-        let floor = residual_noise_floor(dimension, incoming_norm)
-            * <f64 as NumericElement>::sqrt(steps);
+        let floor =
+            residual_noise_floor(dimension, incoming_norm) * <f64 as NumericElement>::sqrt(steps);
         if next <= floor || column + 1 == dimension {
             return Ok(true);
         }
         for (target, entry) in self.basis[(column + 1) * dimension..(column + 2) * dimension]
-            .iter_mut().zip(&self.work)
+            .iter_mut()
+            .zip(&self.work)
         {
             *target = normalized(*entry, next);
         }
@@ -208,7 +227,10 @@ impl ComplexGmresWorkspace {
     fn rotate_column(&mut self, column: usize) -> Result<(), Termination> {
         let offset = column * (self.width() + 1);
         for (row, rotation) in self.rotations[..column].iter().enumerate() {
-            let (upper, lower) = rotation.apply(self.hessenberg[offset + row], self.hessenberg[offset + row + 1]);
+            let (upper, lower) = rotation.apply(
+                self.hessenberg[offset + row],
+                self.hessenberg[offset + row + 1],
+            );
             self.hessenberg[offset + row] = upper;
             self.hessenberg[offset + row + 1] = lower;
         }

@@ -3,8 +3,8 @@
 //! use a nonnormal, non-Hermitian matrix and a nonzero initial guess.
 
 use athena_core::{
-    AbsoluteTolerance, Complex64, ComplexIdentity, ComplexPreconditioner,
-    ComplexWorkspaceError, ConvergencePolicy, RelativeTolerance, Termination,
+    AbsoluteTolerance, Complex64, ComplexIdentity, ComplexPreconditioner, ComplexWorkspaceError,
+    ConvergencePolicy, RelativeTolerance, Termination,
 };
 use athena_leto::{BorrowedComplexDenseOperator, ComplexGmresWorkspace, ComplexJacobi};
 
@@ -30,24 +30,9 @@ const A: [Complex64; 16] = [
     c(0.5, 2.0),
     c(-3.0, 4.0),
 ];
-const B: [Complex64; 4] = [
-    c(-6.1, 3.4),
-    c(2.75, 3.1),
-    c(15.875, -8.2),
-    c(-5.3, 15.4),
-];
-const INITIAL: [Complex64; 4] = [
-    c(0.1, 0.2),
-    c(-0.25, 0.01),
-    c(0.7, -0.2),
-    c(-0.4, 1.3),
-];
-const EXACT: [Complex64; 4] = [
-    c(1.0, 2.0),
-    c(-1.0, 0.25),
-    c(-0.5, -2.0),
-    c(3.0, -0.5),
-];
+const B: [Complex64; 4] = [c(-6.1, 3.4), c(2.75, 3.1), c(15.875, -8.2), c(-5.3, 15.4)];
+const INITIAL: [Complex64; 4] = [c(0.1, 0.2), c(-0.25, 0.01), c(0.7, -0.2), c(-0.4, 1.3)];
+const EXACT: [Complex64; 4] = [c(1.0, 2.0), c(-1.0, 0.25), c(-0.5, -2.0), c(3.0, -0.5)];
 
 fn policy(rtol: f64, budget: usize) -> ConvergencePolicy<f64> {
     ConvergencePolicy::new(
@@ -64,13 +49,12 @@ fn residual(a: &[Complex64], b: &[Complex64], x: &[Complex64]) -> f64 {
     a.chunks_exact(b.len())
         .zip(b)
         .fold(0.0_f64, |acc, (row, rhs)| {
-            let (real, imaginary) =
-                row.iter().zip(x).fold((0.0, 0.0), |(re, im), (v, w)| {
-                    (
-                        re + v.re * w.re - v.im * w.im,
-                        im + v.re * w.im + v.im * w.re,
-                    )
-                });
+            let (real, imaginary) = row.iter().zip(x).fold((0.0, 0.0), |(re, im), (v, w)| {
+                (
+                    re + v.re * w.re - v.im * w.im,
+                    im + v.re * w.im + v.im * w.re,
+                )
+            });
             acc.hypot(rhs.re - real).hypot(rhs.im - imaginary)
         })
 }
@@ -188,13 +172,24 @@ fn scale_phase_and_repeated_workspace_preserve_physical_convergence() {
 
 #[test]
 fn singular_systems_do_not_claim_false_convergence() {
-    let a = [c(0.0, 1.0), Complex64::ZERO, Complex64::ZERO, Complex64::ZERO];
+    let a = [
+        c(0.0, 1.0),
+        Complex64::ZERO,
+        Complex64::ZERO,
+        Complex64::ZERO,
+    ];
     let op = BorrowedComplexDenseOperator::new(2, &a).expect("square");
     let mut ws = ComplexGmresWorkspace::new(2, 2).expect("workspace");
     let mut consistent = [Complex64::ZERO; 2];
     let b = [c(2.0, 1.0), Complex64::ZERO];
     let report = ws
-        .solve(&op, &ComplexIdentity, &b, &mut consistent, policy(1.0e-12, 2))
+        .solve(
+            &op,
+            &ComplexIdentity,
+            &b,
+            &mut consistent,
+            policy(1.0e-12, 2),
+        )
         .expect("solve");
     assert!(report.converged());
     assert_vector(&consistent, &[c(1.0, -2.0), Complex64::ZERO]);
@@ -238,8 +233,7 @@ impl ComplexPreconditioner for VaryingPreconditioner {
         }
         let call = self.0.get();
         self.0.set(call + 1);
-        let factor = [c(2.0, 1.0), c(-0.5, 1.0), c(1.0, -1.0), c(0.75, 0.4)]
-            [call % 4];
+        let factor = [c(2.0, 1.0), c(-0.5, 1.0), c(1.0, -1.0), c(0.75, 0.4)][call % 4];
         for (target, entry) in output.iter_mut().zip(input) {
             *target = *entry * factor;
         }

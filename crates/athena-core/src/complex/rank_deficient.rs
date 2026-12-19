@@ -4,8 +4,8 @@
 
 use crate::{Termination, residual_noise_floor};
 
-use super::{Complex64, ZERO, finite};
 use super::execution::{Rotation, norm};
+use super::{Complex64, ZERO, finite};
 
 struct Factor<'a> {
     entries: &'a mut [Complex64],
@@ -57,7 +57,8 @@ impl Factor<'_> {
         for column in step..self.count {
             let upper_index = self.index(step, column);
             let lower_index = self.index(row, column);
-            let (upper, lower) = rotation.apply(self.entries[upper_index], self.entries[lower_index]);
+            let (upper, lower) =
+                rotation.apply(self.entries[upper_index], self.entries[lower_index]);
             if !finite(upper) || !finite(lower) {
                 return Err(Termination::NonFinite);
             }
@@ -90,7 +91,12 @@ pub(super) fn solve(
     for (index, slot) in permutation[..count].iter_mut().enumerate() {
         *slot = index;
     }
-    let mut factor = Factor { entries, rhs, stride, count };
+    let mut factor = Factor {
+        entries,
+        rhs,
+        stride,
+        count,
+    };
     let mut rank = 0;
     let mut floor = 0.0;
     for step in 0..count {
@@ -131,15 +137,19 @@ mod tests {
     fn complex_column_pivoting_recovers_a_coupled_rank_one_factor() {
         // R = [[0, 1+i], [0, 0]], g = [2, 3i]. A leading-prefix
         // fallback loses the full first-row minimization.
-        let mut entries = [
-            ZERO, ZERO, ZERO,
-            Complex64::new(1.0, 1.0), ZERO, ZERO,
-        ];
+        let mut entries = [ZERO, ZERO, ZERO, Complex64::new(1.0, 1.0), ZERO, ZERO];
         let mut rhs = [Complex64::new(2.0, 0.0), Complex64::new(0.0, 3.0), ZERO];
         let mut coefficients = [ZERO; 2];
         let mut permutation = [0; 2];
-        solve(&mut entries, &mut rhs, &mut coefficients, &mut permutation, 3, 2)
-            .expect("rank-one reduced solve");
+        solve(
+            &mut entries,
+            &mut rhs,
+            &mut coefficients,
+            &mut permutation,
+            3,
+            2,
+        )
+        .expect("rank-one reduced solve");
         assert_eq!(coefficients[0], ZERO);
         assert!((coefficients[1] - Complex64::new(1.0, -1.0)).norm() <= 1e-15);
     }

@@ -1,8 +1,6 @@
 //! Leto host implementations of Athena's native complex solver contracts.
 
-use athena_core::{
-    Complex64, ComplexLinearOperator, ComplexPreconditioner, ComplexWorkspaceError,
-};
+use athena_core::{Complex64, ComplexLinearOperator, ComplexPreconditioner, ComplexWorkspaceError};
 use leto_ops::Scalar;
 
 pub use athena_core::{ComplexGmresWorkspace, ComplexIdentity};
@@ -22,11 +20,17 @@ impl<'a> BorrowedComplexDenseOperator<'a> {
     ///
     /// # Errors
     /// Rejects zero dimensions, a shape overflow or the wrong element count.
-    pub fn new(dimension: usize, coefficients: &'a [Complex64]) -> Result<Self, ComplexWorkspaceError> {
+    pub fn new(
+        dimension: usize,
+        coefficients: &'a [Complex64],
+    ) -> Result<Self, ComplexWorkspaceError> {
         if dimension == 0 || dimension.checked_mul(dimension) != Some(coefficients.len()) {
             return Err(ComplexWorkspaceError::InvalidShape);
         }
-        Ok(Self { coefficients, dimension })
+        Ok(Self {
+            coefficients,
+            dimension,
+        })
     }
 
     /// Returns the caller's borrowed coefficient slice.
@@ -77,9 +81,14 @@ impl ComplexJacobi {
     ///
     /// # Errors
     /// Rejects zero/nonfinite diagonal entries or allocation failure.
-    pub fn from_dense(operator: &BorrowedComplexDenseOperator<'_>) -> Result<Self, ComplexWorkspaceError> {
+    pub fn from_dense(
+        operator: &BorrowedComplexDenseOperator<'_>,
+    ) -> Result<Self, ComplexWorkspaceError> {
         let dimension = operator.dimension();
-        Self::prepare(dimension, (0..dimension).map(|index| operator.coefficients[index * dimension + index]))
+        Self::prepare(
+            dimension,
+            (0..dimension).map(|index| operator.coefficients[index * dimension + index]),
+        )
     }
 
     /// Prepare Jacobi from a caller-supplied complex diagonal.
@@ -98,7 +107,9 @@ impl ComplexJacobi {
             return Err(ComplexWorkspaceError::InvalidShape);
         }
         let mut diagonal = Vec::new();
-        diagonal.try_reserve_exact(dimension).map_err(|_| ComplexWorkspaceError::Allocation)?;
+        diagonal
+            .try_reserve_exact(dimension)
+            .map_err(|_| ComplexWorkspaceError::Allocation)?;
         for value in pivots {
             validate_pivot(value)?;
             diagonal.push(value);
@@ -156,7 +167,6 @@ fn validate_pivot(value: Complex64) -> Result<(), ComplexWorkspaceError> {
     }
     Ok(())
 }
-
 fn apply_diagonal(
     diagonal: &[Complex64],
     input: &[Complex64],

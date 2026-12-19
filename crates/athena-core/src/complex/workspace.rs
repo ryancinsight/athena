@@ -1,13 +1,11 @@
 use alloc::vec::Vec;
 
-use crate::{
-    ConvergencePolicy, SolveError, SolveReport, Termination, residual_noise_floor,
-};
+use crate::{ConvergencePolicy, SolveError, SolveReport, Termination, residual_noise_floor};
 
+use super::execution::{Counters, Rotation, norm, normalized};
 use super::{
     Complex64, ComplexLinearOperator, ComplexPreconditioner, ComplexWorkspaceError, ZERO, finite,
 };
-use super::execution::{Counters, Rotation, norm, normalized};
 
 /// Reusable native complex flexible restarted GMRES workspace.
 ///
@@ -32,7 +30,9 @@ pub struct ComplexGmresWorkspace {
 
 fn filled<T: Clone>(length: usize, value: T) -> Result<Vec<T>, ComplexWorkspaceError> {
     let mut result = Vec::new();
-    result.try_reserve_exact(length).map_err(|_| ComplexWorkspaceError::Allocation)?;
+    result
+        .try_reserve_exact(length)
+        .map_err(|_| ComplexWorkspaceError::Allocation)?;
     result.resize(length, value);
     Ok(result)
 }
@@ -47,9 +47,13 @@ impl ComplexGmresWorkspace {
             return Err(ComplexWorkspaceError::InvalidShape);
         }
         let restart = restart.min(dimension);
-        let rows = restart.checked_add(1).ok_or(ComplexWorkspaceError::InvalidShape)?;
+        let rows = restart
+            .checked_add(1)
+            .ok_or(ComplexWorkspaceError::InvalidShape)?;
         let count = |length: usize, width: usize| {
-            length.checked_mul(width).ok_or(ComplexWorkspaceError::InvalidShape)
+            length
+                .checked_mul(width)
+                .ok_or(ComplexWorkspaceError::InvalidShape)
         };
         Ok(Self {
             dimension,
@@ -137,7 +141,9 @@ impl ComplexGmresWorkspace {
         let threshold = policy.threshold(rhs_norm);
         let initial = self.true_residual(operator, right_hand_side, solution)?;
         let mut state = Counters::new(initial, threshold);
-        if !rhs_norm.is_finite() || !threshold.is_finite() || !initial.is_finite()
+        if !rhs_norm.is_finite()
+            || !threshold.is_finite()
+            || !initial.is_finite()
             || !solution.iter().copied().all(finite)
         {
             return Ok(state.report(Termination::NonFinite));
@@ -158,7 +164,8 @@ impl ComplexGmresWorkspace {
             if let Err(termination) = self.triangular_solve(count) {
                 return Ok(state.report(termination));
             }
-            let current = self.commit_candidate(operator, right_hand_side, solution, count, &mut state)?;
+            let current =
+                self.commit_candidate(operator, right_hand_side, solution, count, &mut state)?;
             if !current.is_finite() {
                 return Ok(state.report(Termination::NonFinite));
             }
@@ -197,7 +204,9 @@ impl ComplexGmresWorkspace {
         rhs: &[Complex64],
         solution: &[Complex64],
     ) -> Result<f64, SolveError<ComplexWorkspaceError>> {
-        operator.apply(solution, &mut self.work).map_err(SolveError::Backend)?;
+        operator
+            .apply(solution, &mut self.work)
+            .map_err(SolveError::Backend)?;
         for ((target, rhs_entry), product) in self.residual.iter_mut().zip(rhs).zip(&self.work) {
             *target = *rhs_entry - *product;
         }
@@ -213,7 +222,9 @@ impl ComplexGmresWorkspace {
         state: &mut Counters,
     ) -> Result<f64, SolveError<ComplexWorkspaceError>> {
         self.candidate.copy_from_slice(solution);
-        for (direction, coefficient) in self.directions.chunks_exact(self.dimension)
+        for (direction, coefficient) in self
+            .directions
+            .chunks_exact(self.dimension)
             .zip(&self.coefficients[..count])
         {
             for (entry, delta) in self.candidate.iter_mut().zip(direction) {
@@ -223,7 +234,9 @@ impl ComplexGmresWorkspace {
         if !self.candidate.iter().copied().all(finite) {
             return Ok(f64::NAN);
         }
-        operator.apply(&self.candidate, &mut self.work).map_err(SolveError::Backend)?;
+        operator
+            .apply(&self.candidate, &mut self.work)
+            .map_err(SolveError::Backend)?;
         state.operator_applications += 1;
         for ((target, rhs_entry), product) in self.residual.iter_mut().zip(rhs).zip(&self.work) {
             *target = *rhs_entry - *product;
