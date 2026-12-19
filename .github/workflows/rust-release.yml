@@ -80,4 +80,4 @@ jobs:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
       # Keep exact identities: omitting the cohort opts into all workspace packages.
-      cohort-json: '{"athena-core":"0.6.0","athena-krylov":"0.7.0","athena-hephaestus":"0.7.0","athena-leto":"0.7.0"}'
+      cohort-json: '{"athena-core":"0.6.1","athena-krylov":"0.7.1","athena-hephaestus":"0.7.1","athena-leto":"0.7.1"}'

@@ -10,6 +10,8 @@
 
 /// Leto backend implementation.
 pub mod backend;
+/// Native complex Leto host operators and preconditioners.
+pub mod complex;
 /// Backend error vocabulary.
 pub mod error;
 /// Reusable restarted-GMRES workspaces: the runtime restart bridge.
@@ -22,6 +24,10 @@ pub mod preconditioner;
 pub mod solver_chain;
 
 pub use backend::{LetoBackend, LetoVectorBlock};
+pub use complex::{
+    BorrowedComplexDenseOperator, BorrowedComplexJacobi, ComplexGmresWorkspace, ComplexIdentity,
+    ComplexJacobi,
+};
 pub use error::LetoBackendError;
 pub use krylov::KrylovWorkspace;
 pub use operator::{
