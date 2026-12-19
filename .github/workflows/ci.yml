@@ -45,6 +45,10 @@ jobs:
       - uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
         with:
           tool: nextest
+      - name: Verify release cohort matches Cargo manifests
+        run: |
+          python3 -m unittest discover -s scripts -p test_check_release_cohort.py
+          python3 scripts/check_release_cohort.py
       - name: Install headless Vulkan adapter
         run: sudo apt-get update && sudo apt-get install --yes libvulkan1 mesa-vulkan-drivers
       - name: Format
