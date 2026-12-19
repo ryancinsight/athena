@@ -16,3 +16,9 @@ The canonical dependency renewal selects published Leto/LetoOps 0.46.3 and
 current Hephaestus 0.25 without changing the reviewed Rust source. Native
 provider acceptance does not clear Athena's affected graph, whole-cohort or
 absolute application-performance review. Lifecycle remains held.
+
+<a id="lsqr-normal-residual-order"></a>
+## LSQR exits that no test reaches
+
+Hypotheses read from `lsqr/execution.rs`, never probed (athena#218 review F2, F4): `:295` forms `|φ̄|·α·|cosine|` left to right, so `|φ̄|·α` can overflow while the product with a small `|cosine|` is finite and the solve ends `NonFinite` on a finite system, which needs `‖b‖·‖A‖ > f32::MAX` with `‖Aᵀr‖` finite; the damping-radius exit (`:241-245`, return at `:243`) and `:291` can fire only on a rounding edge near `MAX`. No input was constructed or run, so `:243`, `:291` and `:297` have no test.
+Re-open when a probe at `‖A‖·‖b‖ ≈ 2^140` at `f32` runs or an LSQR range test next changes. Owning item: none (`ATHENA-LSQR-RANGE-PINS-20261204` pins only `:214` and `:217`).
