@@ -97,13 +97,39 @@ impl<T: RealField + Copy + FloatElement + RealScalar> GaussSeidelSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
+        self.sweep_ordered(matrix, x, b, iterations, false);
+    }
+
+    pub(super) fn sweep_backward(
+        &self,
+        matrix: &CsrMatrix<T>,
+        x: &mut (impl Vector<T> + IndexMut<usize> + ?Sized),
+        b: &(impl Index<usize, Output = T> + ?Sized),
+        iterations: usize,
+    ) {
+        self.sweep_ordered(matrix, x, b, iterations, true);
+    }
+
+    fn sweep_ordered(
+        &self,
+        matrix: &CsrMatrix<T>,
+        x: &mut (impl Vector<T> + IndexMut<usize> + ?Sized),
+        b: &(impl Index<usize, Output = T> + ?Sized),
+        iterations: usize,
+        backward: bool,
+    ) {
         let absence = multigrid_absence(matrix);
         let offsets = matrix.row_ptr();
         let indices = matrix.col_indices();
         let values = matrix.values();
 
         for _ in 0..iterations {
-            for i in 0..matrix.nrows() {
+            for row in 0..matrix.nrows() {
+                let i = if backward {
+                    matrix.nrows() - 1 - row
+                } else {
+                    row
+                };
                 let mut sum = <T as NumericElement>::ZERO;
                 let mut diag = <T as NumericElement>::ZERO;
 
@@ -289,32 +315,18 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SORSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
-        let absence = multigrid_absence(matrix);
-        let offsets = matrix.row_ptr();
-        let indices = matrix.col_indices();
-        let values = matrix.values();
+        GaussSeidelSmoother::new(self.relaxation_factor).sweep(matrix, x, b, iterations);
+    }
 
-        for _ in 0..iterations {
-            for i in 0..matrix.nrows() {
-                let mut sum = <T as NumericElement>::ZERO;
-                let mut diag = <T as NumericElement>::ZERO;
-
-                for k in offsets[i]..offsets[i + 1] {
-                    let j = indices[k];
-                    let val = values[k];
-                    if i == j {
-                        diag = val;
-                    } else {
-                        sum += val * x[j];
-                    }
-                }
-
-                if NumericElement::abs(diag) > absence {
-                    let new_value = (b[i] - sum) / diag;
-                    x[i] = x[i] + self.relaxation_factor * (new_value - x[i]);
-                }
-            }
-        }
+    pub(super) fn sweep_backward(
+        &self,
+        matrix: &CsrMatrix<T>,
+        x: &mut (impl Vector<T> + IndexMut<usize> + ?Sized),
+        b: &(impl Index<usize, Output = T> + ?Sized),
+        iterations: usize,
+    ) {
+        GaussSeidelSmoother::new(self.relaxation_factor)
+            .sweep_backward(matrix, x, b, iterations);
     }
 }
 

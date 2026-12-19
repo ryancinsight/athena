@@ -112,10 +112,12 @@ pub enum SmootherType {
 /// Multigrid cycle type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CycleType {
-    /// V-cycle: efficient, most commonly used.
+    /// V-cycle: one V-cycle visit to each child level.
     VCycle,
-    /// W-cycle: more work per cycle, sometimes better convergence.
+    /// W-cycle: two W-cycle visits to each child level, retaining the iterate.
     WCycle,
-    /// F-cycle: full multigrid, theoretically optimal.
+    /// F-cycle: an F visit followed by a V visit at each child level.
+    /// This is not full multigrid (nested iteration). In general the
+    /// resulting preconditioner is nonsymmetric; use a suitable Krylov solver.
     FCycle,
 }

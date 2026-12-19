@@ -4,10 +4,11 @@
 use super::super::{AMGConfig, AMGHierarchy, AMGStatistics, MultigridLevel};
 use crate::LetoBackendError;
 use eunomia::RealField;
-use leto_ops::{CsrMatrix, RealScalar, spgemm};
+use leto_ops::{CsrMatrix, OwnedNumericLu, RealScalar, spgemm};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::coarse::{prepare_coarse_factor, validate_matrix};
 use super::cycle::AMGLevelWorkspace;
 
 pub(super) fn sparse_product<T: RealField + Copy + RealScalar>(
@@ -47,9 +48,21 @@ impl CycleTiming {
 /// Algebraic Multigrid preconditioner.
 ///
 /// Builds a hierarchy of coarsened systems with transfer operators and
-/// smoothers, then applies V-cycles as the preconditioning action. The
+/// smoothers, then applies the configured fixed cycle as the preconditioning action. The
 /// constructor assembles the hierarchy once; [`Self::apply_to`] and the
-/// Athena seam below share one cycle body.
+/// Athena seam share one cycle body. The coarsest operator is factored at
+/// setup, not during each application; setup fails if Leto cannot factor it.
+///
+/// # Krylov compatibility
+///
+/// CG and MINRES require an SPD preconditioner: use a symmetric positive
+/// definite Galerkin hierarchy with stable, balanced adjoint smoothing
+/// (the default V-cycle with Gauss-Seidel is such a configuration). The
+/// caller must ensure cached transfers and any custom settings satisfy
+/// that contract. Repeated identical W corrections preserve symmetry under
+/// the same conditions, but F-cycles need not be symmetric. For nonsymmetric
+/// operators or configurations, use a suitable solver such as GMRES.
+/// All cycles have fixed traversal and sweep counts, independent of the RHS.
 #[derive(Clone)]
 pub struct AlgebraicMultigrid<T: RealField + Copy + RealScalar> {
     /// Multigrid hierarchy levels
@@ -62,7 +75,9 @@ pub struct AlgebraicMultigrid<T: RealField + Copy + RealScalar> {
     pub(super) is_setup: bool,
     /// Optional cached hierarchy operators
     pub(super) hierarchy: Option<AMGHierarchy<T>>,
-    /// Reusable V-cycle vectors, serialized per preconditioner application.
+    /// Immutable prepared Leto factor, shared across unchanged clones.
+    pub(super) coarse_factor: Option<Arc<OwnedNumericLu<T>>>,
+    /// Reusable cycle vectors, serialized per preconditioner application.
     pub(super) workspace: Arc<Mutex<Option<Vec<AMGLevelWorkspace<T>>>>>,
     /// Wall-clock time of completed cycles. Shared across clones of one hierarchy.
     pub(super) cycle_timing: Arc<Mutex<CycleTiming>>,
@@ -73,8 +88,8 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
     ///
     /// # Errors
     ///
-    /// Returns the coarsening, interpolation, or sparse-product failure of
-    /// the hierarchy assembly.
+    /// Returns invalid matrix input, a coarsening, interpolation, or
+    /// sparse-product failure, or failure to factor the final coarse matrix.
     pub fn new(matrix: &CsrMatrix<T>, config: AMGConfig<T>) -> Result<Self, LetoBackendError> {
         let mut amg = Self {
             levels: Vec::new(),
@@ -82,6 +97,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             statistics: AMGStatistics::default(),
             is_setup: false,
             hierarchy: None,
+            coarse_factor: None,
             workspace: Arc::new(Mutex::new(None)),
             cycle_timing: Arc::new(Mutex::new(CycleTiming::default())),
         };
@@ -118,6 +134,7 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             statistics: AMGStatistics::default(),
             is_setup: false,
             hierarchy: Some(hierarchy),
+            coarse_factor: None,
             workspace: Arc::new(Mutex::new(None)),
             cycle_timing: Arc::new(Mutex::new(CycleTiming::default())),
         };
@@ -161,7 +178,8 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
     ///
     /// Returns [`leto::LetoError::InvalidInput`] when the hierarchy was never
     /// assembled or a level lacks its transfer operators, and the
-    /// sparse-product failure otherwise.
+    /// sparse-product or coarse-factorization failure otherwise. A failed
+    /// recompute leaves the old hierarchy and factor unchanged.
     pub fn recompute(&mut self, fine_matrix: &CsrMatrix<T>) -> Result<(), LetoBackendError> {
         if self.levels.is_empty() {
             return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
@@ -169,14 +187,26 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
             )));
         }
 
-        // Update the finest level matrix
-        self.levels[0].matrix = fine_matrix.clone();
-        self.levels[0].smoother = self.create_smoother(fine_matrix);
+        validate_matrix(fine_matrix)?;
+        let current_matrix = &self.levels[0].matrix;
+        if fine_matrix.nrows() != current_matrix.nrows()
+            || fine_matrix.row_ptr() != current_matrix.row_ptr()
+            || fine_matrix.col_indices() != current_matrix.col_indices()
+        {
+            return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
+                "AMG recompute requires unchanged fine dimensions and sparsity pattern".to_string(),
+            )));
+        }
+        let started = std::time::Instant::now();
+        // Stage all numerical state before publication, including the factor.
+        // An unsuccessful recompute must leave the previous cycle usable.
+        let mut levels = self.levels.clone();
+        levels[0].matrix = fine_matrix.clone();
+        levels[0].smoother = self.create_smoother(fine_matrix);
 
-        // Recompute coarse matrices using existing transfer operators
-        for i in 0..self.levels.len() - 1 {
-            let (restriction, interpolation) = {
-                let current = &self.levels[i];
+        for i in 0..levels.len() - 1 {
+            let current = &levels[i];
+            let (restriction, interpolation) =
                 match (&current.restriction, &current.interpolation) {
                     (Some(r), Some(p)) => (r, p),
                     _ => {
@@ -184,17 +214,23 @@ impl<T: RealField + Copy + eunomia::FloatElement + RealScalar> AlgebraicMultigri
                             "Missing transfer operators".to_string(),
                         )));
                     }
-                }
-            };
-
-            // A_coarse = R * A_fine * P
-            let temp = sparse_product(restriction, &self.levels[i].matrix)?;
+                };
+            let temp = sparse_product(restriction, &current.matrix)?;
             let coarse_matrix = sparse_product(&temp, interpolation)?;
-
-            // Update next level
-            self.levels[i + 1].matrix = coarse_matrix.clone();
-            self.levels[i + 1].smoother = self.create_smoother(&coarse_matrix);
+            validate_matrix(&coarse_matrix)?;
+            let smoother = self.create_smoother(&coarse_matrix);
+            levels[i + 1].matrix = coarse_matrix;
+            levels[i + 1].smoother = smoother;
         }
+
+        let factor = prepare_coarse_factor(
+            &levels.last().expect("invariant: nonempty hierarchy").matrix,
+        )?;
+        self.levels = levels;
+        self.coarse_factor = Some(factor);
+        self.compute_complexities();
+        self.statistics.setup_time = Some(started.elapsed());
+        self.cycle_timing = Arc::new(Mutex::new(CycleTiming::default()));
 
         Ok(())
     }

@@ -67,6 +67,24 @@ where
             Self::Chebyshev(smoother) => smoother.sweep(matrix, x, b, iterations),
         }
     }
+
+    // The standalone smoother API remains forward for GS/SOR; only AMG
+    // pairs the two directions in a cycle.
+    pub(super) fn post_sweep(
+        &self,
+        matrix: &CsrMatrix<T>,
+        x: &mut (impl Vector<T> + IndexMut<usize> + ?Sized),
+        b: &(impl Index<usize, Output = T> + ?Sized),
+        iterations: usize,
+    ) {
+        match self {
+            Self::GaussSeidel(smoother) => smoother.sweep_backward(matrix, x, b, iterations),
+            Self::Sor(smoother) => smoother.sweep_backward(matrix, x, b, iterations),
+            Self::SymmetricGaussSeidel(_) | Self::Jacobi(_) | Self::Chebyshev(_) => {
+                self.sweep(matrix, x, b, iterations);
+            }
+        }
+    }
 }
 
 /// Multigrid level representation.
