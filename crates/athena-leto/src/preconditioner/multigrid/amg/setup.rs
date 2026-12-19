@@ -12,12 +12,14 @@ use super::super::{
     JacobiSmoother, MultigridLevel, SORSmoother, Smoother, SmootherType,
     SymmetricGaussSeidelSmoother,
 };
+use super::coarse::{prepare_coarse_factor, validate_matrix};
 use super::state::AlgebraicMultigrid;
 use super::state::sparse_product;
 
 impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
     pub(super) fn setup(&mut self, fine_matrix: &CsrMatrix<T>) -> Result<(), LetoBackendError> {
         let setup_start = std::time::Instant::now();
+        validate_matrix(fine_matrix)?;
 
         // Create finest level
         let finest_level = MultigridLevel {
@@ -41,6 +43,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
                         .expect("invariant: cached hierarchy starts from the finest level");
                     let temp_matrix = sparse_product(restriction, &current_level.matrix)?;
                     let coarse_matrix = sparse_product(&temp_matrix, interpolation)?;
+                    validate_matrix(&coarse_matrix)?;
 
                     // Store operators in the finer level
                     current_level.restriction = Some(restriction.clone());
@@ -75,9 +78,21 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
                     .nrows()
                     > self.config.min_coarse_size
             {
-                self.build_next_level()?;
+                if !self.build_next_level()? {
+                    break;
+                }
             }
         }
+
+        // Factor even if the finest level is also the coarsest. A failure is
+        // explicit; there is no silent substitution of relaxation sweeps.
+        self.coarse_factor = Some(prepare_coarse_factor(
+            &self
+                .levels
+                .last()
+                .expect("invariant: nonempty hierarchy")
+                .matrix,
+        )?);
 
         // Record statistics
         self.statistics.num_levels = self.levels.len();
@@ -89,7 +104,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
     }
 
     /// Build the next coarser level in the hierarchy.
-    fn build_next_level(&mut self) -> Result<(), LetoBackendError> {
+    fn build_next_level(&mut self) -> Result<bool, LetoBackendError> {
         use super::super::coarsening::{
             aggregation_coarsening, falgout_coarsening, hmis_coarsening, hybrid_coarsening,
             pmis_coarsening, ruge_stueben_coarsening,
@@ -150,12 +165,19 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
                 )))
             })?;
 
+            // Avoid building identical levels for disconnected or stalled
+            // coarsening. The current level becomes the direct-solve leaf.
+            if interpolation.ncols() == 0 || interpolation.ncols() >= current_level.matrix.nrows() {
+                return Ok(false);
+            }
+
             // Create restriction operator (transpose of interpolation)
             let restriction = interpolation.transpose();
 
             // Create coarse matrix: R * A_fine * P
             let temp_matrix = sparse_product(&restriction, &current_level.matrix)?;
             let coarse_matrix = sparse_product(&temp_matrix, &interpolation)?;
+            validate_matrix(&coarse_matrix)?;
 
             (restriction, interpolation, coarse_matrix)
         };
@@ -180,7 +202,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
         self.levels.push(new_level);
         self.statistics.level_sizes.push(level_size);
 
-        Ok(())
+        Ok(true)
     }
 
     /// Create the level smoother for a given matrix.
@@ -213,7 +235,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
     }
 
     /// Compute operator and grid complexities.
-    fn compute_complexities(&mut self) {
+    pub(super) fn compute_complexities(&mut self) {
         if self.levels.is_empty() {
             return;
         }

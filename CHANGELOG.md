@@ -34,6 +34,18 @@ All notable changes to Athena are documented in this file.
   `KinematicViscosity` is still an untagged alias of thermal diffusivity
   (`TODO(aequitas#231)`).
 
+### Fixed
+
+- [patch] AMG now dispatches fixed V/W/F cycles, reusing the child iterate
+  and level scratch. The final coarse matrix is factored once by Leto
+  sparse LU, with explicit setup failure if it cannot be factored. Numeric
+  recompute is transactional and refreshes the factor. Balanced forward/
+  backward Gauss-Seidel and SOR sweeps restore the symmetric default
+  V-cycle for SPD Galerkin hierarchies; F-cycles are not generally symmetric.
+  Setup stops when automatic coarsening makes no progress. Leto's sparse
+  triangular solve still owns temporary storage; Athena reuses its own
+  buffers. (#246, #247, #222; partial #223)
+
 ### Changed
 
 - [patch] The lock resolves Moirai 0.12.1, which Hephaestus WGPU pulls in

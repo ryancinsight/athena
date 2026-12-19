@@ -1,0 +1,63 @@
+name: AMG qualification
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  same-runner:
+    name: AMG same-runner release comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          toolchain: 1.97.0
+      - name: Record exact revisions and runner
+        run: |
+          git -C baseline rev-parse HEAD
+          git -C candidate rev-parse HEAD
+          rustc -Vv
+          lscpu
+      - name: Compile the same public API probe against both revisions
+        run: |
+          cp candidate/crates/athena-leto/tests/amg_qualification.rs baseline/crates/athena-leto/tests/
+          for revision in baseline candidate; do
+            (cd "$revision"; cargo test --locked --release -p athena-leto --test amg_qualification --no-run)
+          done
+      - name: Run interleaved baseline and candidate probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for item in baseline:1 candidate:1 candidate:2 baseline:2; do
+            revision=${item%:*}
+            round=${item#*:}
+            (
+              cd "$revision"
+              cargo test --locked --release -p athena-leto --test amg_qualification -- --ignored --nocapture --test-threads=1
+            ) | tee "$revision-$round.log"
+          done
+      - name: Verify convergence and report timings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 candidate/scripts/compare_amg_qualification.py \
+            --baseline baseline-1.log baseline-2.log \
+            --candidate candidate-1.log candidate-2.log \
+            | tee -a "$GITHUB_STEP_SUMMARY"

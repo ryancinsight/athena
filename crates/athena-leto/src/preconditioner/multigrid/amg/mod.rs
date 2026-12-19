@@ -1,27 +1,15 @@
 //! Algebraic Multigrid (AMG) preconditioner.
 //!
-//! - Ruge, J. W. and Stueben, K. (1987). Algebraic multigrid. In the
+//! A fixed V-, W-, or F-cycle uses Galerkin coarse matrices and a prepared
+//! Leto LU factorization of the final matrix. For a symmetric positive
+//! definite (SPD) Galerkin hierarchy and stable smoothing, the default
+//! balanced forward/backward Gauss-Seidel V-cycle has the symmetry required
+//! by CG and MINRES. W-cycles repeat the same child correction; F-cycles
+//! compose different child corrections and need not be symmetric.
 //!
-//! For an SPD M-matrix `A` arising from the discretisation of a second-order
-//! elliptic PDE, the AMG V-cycle preconditioner achieves a convergence factor
-//! bounded independently of the mesh size `h`:
-//!
-//! ```text
-//! ρ_AMG ≤ γ < 1     (independent of h)
-//! ```
-//!
-//! provided the coarsening strategy satisfies the strong-connection heuristic
-//! and the interpolation operator reproduces constant vectors exactly.
-//!
-//! **Proof sketch.** The two-grid convergence analysis requires two properties:
-//! (1) a *smoothing property* — the smoother (e.g. Gauss-Seidel) reduces
-//! high-frequency error components by a factor `η < 1` per sweep; and
-//! (2) an *approximation property* — the coarse-grid correction captures
-//! low-frequency error, i.e. `‖e_h − P_h e_{2h}‖_A ≤ C ‖A_h e_h‖`.
-//! Combining these gives `ρ_2G ≤ η + C(1−η)² / (1 + C(1−η)) < 1`.
-//! The multi-level extension follows by recursive application (Bramble 1993,
-//! - Ruge, J. W. and Stueben, K. (1987). Algebraic multigrid. In the
-//!   guarantees the approximation property holds uniformly in `h`.
+//! Convergence depends on the smoothing and approximation properties of
+//! the selected hierarchy; it is not guaranteed independent of mesh size
+//! for arbitrary configurations or operators (Bramble 1993).
 //!
 //! # References
 //!
@@ -32,6 +20,7 @@
 //! - Bramble, J. H. (1993). *Multigrid Methods.* Pitman Research Notes in
 //!   Mathematics, Longman.
 
+mod coarse;
 mod cycle;
 mod setup;
 mod state;
