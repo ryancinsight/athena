@@ -1,8 +1,8 @@
 //! End-to-end Krylov qualification for the configured AMG cycles.
 
 use athena_core::{
-    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Gmres, GmresWorkspace, RelativeTolerance,
-    Termination,
+    AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, Gmres, GmresWorkspace,
+    RelativeTolerance, Termination,
 };
 use athena_leto::{AMGConfig, AlgebraicMultigrid, CsrOperator, CycleType, Jacobi, LetoBackend};
 use leto::Array1;
@@ -46,7 +46,10 @@ fn check_residual(solution: &Array1<f64>, lower: f64, upper: f64) {
         .sum();
     let rhs_squared = f64::from(u32::try_from(ORDER).expect("fixture order fits"));
     let relative = (squared_residual / rhs_squared).sqrt();
-    assert!(relative <= 1.01e-8, "independent true residual {relative:e}");
+    assert!(
+        relative <= 1.01e-8,
+        "independent true residual {relative:e}"
+    );
 }
 
 fn policy() -> ConvergencePolicy<f64> {

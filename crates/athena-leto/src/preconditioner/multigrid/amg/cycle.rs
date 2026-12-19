@@ -70,8 +70,10 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
                 .as_ref()
                 .expect("invariant: successful AMG setup prepared the coarse factor");
             let rhs = leto::ArrayView1::try_new(leto::Layout::c_contiguous([rhs.len()])?, rhs)?;
-            let mut output =
-                leto::ArrayViewMut1::try_new(leto::Layout::c_contiguous([solution.len()])?, solution)?;
+            let mut output = leto::ArrayViewMut1::try_new(
+                leto::Layout::c_contiguous([solution.len()])?,
+                solution,
+            )?;
             factor.solve_into(&rhs, &mut output)?;
             if solution
                 .iter()
@@ -225,24 +227,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
         let started = std::time::Instant::now();
         if let (Some(residual), Some(output)) = (r.as_slice(), z.as_mut_slice()) {
             output.fill(zero);
-            self.visit_cycle(
-                0,
-                self.config.cycle_type,
-                residual,
-                output,
-                workspace,
-            )?;
+            self.visit_cycle(0, self.config.cycle_type, residual, output, workspace)?;
         } else {
             for index in 0..size {
                 z[index] = zero;
             }
-            self.visit_cycle(
-                0,
-                self.config.cycle_type,
-                &r,
-                &mut z,
-                workspace,
-            )?;
+            self.visit_cycle(0, self.config.cycle_type, &r, &mut z, workspace)?;
         }
         self.record_cycle(started.elapsed());
 
@@ -273,8 +263,8 @@ impl<T: RealField + Copy + FloatElement + RealScalar> Preconditioner<LetoBackend
 #[cfg(test)]
 mod tests {
     use super::super::state::AlgebraicMultigrid;
-    use crate::{AMGConfig, AMGHierarchy, CycleType};
     use crate::LetoBackend;
+    use crate::{AMGConfig, AMGHierarchy, CycleType};
     use athena_core::Preconditioner;
     use eunomia::{FloatElement, NumericElement};
     use leto::Array1;
@@ -526,13 +516,11 @@ mod tests {
                 }
                 offsets.push(indices.len());
             }
-            let matrix = CsrMatrix::from_parts(values, indices, offsets, size, size)
-                .expect("Poisson CSR");
-            let rhs = Array1::from_shape_vec(
-                [size],
-                vec![<$t as FloatElement>::from_f64(1.0); size],
-            )
-            .expect("shape");
+            let matrix =
+                CsrMatrix::from_parts(values, indices, offsets, size, size).expect("Poisson CSR");
+            let rhs =
+                Array1::from_shape_vec([size], vec![<$t as FloatElement>::from_f64(1.0); size])
+                    .expect("shape");
             let mut output = Array1::zeros([size]);
             // No smoothing at all: the coarsest factor must do the solving.
             let config = AMGConfig {
@@ -650,7 +638,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn repeated_child_visits_refine_the_same_iterate() {
         // Independent dense Galerkin reference: pairwise prolongation,
@@ -663,15 +650,27 @@ mod tests {
         for (cycle_type, expected) in [
             (
                 CycleType::VCycle,
-                [4.679_941_815_615_166, 13.519_066_669_046_879, 2.786_316_871_643_066_4],
+                [
+                    4.679_941_815_615_166,
+                    13.519_066_669_046_879,
+                    2.786_316_871_643_066_4,
+                ],
             ),
             (
                 CycleType::WCycle,
-                [5.529_481_142_256_451, 18.431_275_005_878_341, 3.968_528_023_314_934],
+                [
+                    5.529_481_142_256_451,
+                    18.431_275_005_878_341,
+                    3.968_528_023_314_934,
+                ],
             ),
             (
                 CycleType::FCycle,
-                [5.465_967_352_205_384, 18.088_076_725_008_094, 3.875_691_233_855_579_6],
+                [
+                    5.465_967_352_205_384,
+                    18.088_076_725_008_094,
+                    3.875_691_233_855_579_6,
+                ],
             ),
         ] {
             let amg = AlgebraicMultigrid::with_hierarchy(

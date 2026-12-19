@@ -87,7 +87,11 @@ impl<T: RealField + Copy + FloatElement + RealScalar> AlgebraicMultigrid<T> {
         // Factor even if the finest level is also the coarsest. A failure is
         // explicit; there is no silent substitution of relaxation sweeps.
         self.coarse_factor = Some(prepare_coarse_factor(
-            &self.levels.last().expect("invariant: nonempty hierarchy").matrix,
+            &self
+                .levels
+                .last()
+                .expect("invariant: nonempty hierarchy")
+                .matrix,
         )?);
 
         // Record statistics

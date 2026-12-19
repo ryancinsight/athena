@@ -8,7 +8,9 @@
 use athena_core::{
     AbsoluteTolerance, Cg, CgWorkspace, ConvergencePolicy, RelativeTolerance, Termination,
 };
-use athena_leto::{AMGConfig, AlgebraicMultigrid, CsrOperator, CycleType, LetoBackend, SmootherType};
+use athena_leto::{
+    AMGConfig, AlgebraicMultigrid, CsrOperator, CycleType, LetoBackend, SmootherType,
+};
 use leto::Array1;
 use leto_ops::CsrMatrix;
 use std::hint::black_box;
@@ -154,7 +156,10 @@ fn measure_pcg(
             solution.as_slice().expect("contiguous solution"),
             rhs.as_slice().expect("contiguous rhs"),
         );
-        assert!(residual <= 1.01e-8, "independent true residual {residual:e}");
+        assert!(
+            residual <= 1.01e-8,
+            "independent true residual {residual:e}"
+        );
         (elapsed, report.iterations, residual)
     };
 
@@ -164,7 +169,10 @@ fn measure_pcg(
     for sample in &mut measurements {
         let (elapsed, count, residual) = solve_once();
         *sample = elapsed;
-        assert_eq!(count, iterations, "same start must give the same iteration count");
+        assert_eq!(
+            count, iterations,
+            "same start must give the same iteration count"
+        );
         worst_residual = worst_residual.max(residual);
     }
     (median(measurements), iterations, worst_residual)

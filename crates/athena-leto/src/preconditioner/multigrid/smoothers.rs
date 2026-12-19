@@ -325,8 +325,7 @@ impl<T: RealField + Copy + FloatElement + RealScalar> SORSmoother<T> {
         b: &(impl Index<usize, Output = T> + ?Sized),
         iterations: usize,
     ) {
-        GaussSeidelSmoother::new(self.relaxation_factor)
-            .sweep_backward(matrix, x, b, iterations);
+        GaussSeidelSmoother::new(self.relaxation_factor).sweep_backward(matrix, x, b, iterations);
     }
 }
 
