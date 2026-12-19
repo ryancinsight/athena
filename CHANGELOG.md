@@ -4,6 +4,16 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Native host complex restarted GMRES, with reusable workspace and right
+  complex preconditioning, verifies the original-system residual and spends
+  at most the requested Krylov-step budget. The dense Leto adapter borrows
+  complex coefficients without forming a real-equivalent system.
+  (kwavers#1912)
+
+## athena-core 0.6.0, athena-leto, athena-hephaestus and athena-krylov 0.7.0 - 2026-12-19
+
 ### Breaking
 
 - [minor] athena-core 0.6.0 and athena-leto, athena-hephaestus and
