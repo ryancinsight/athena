@@ -209,13 +209,14 @@ where
                 self.backend.view(&self.workspace.residual),
             )
             .map_err(SolveError::Backend)?;
-        let termination = if !initial_residual.is_finite() {
-            Some(Termination::NonFinite)
-        } else if initial_residual <= threshold {
-            Some(Termination::InitialResidual)
-        } else {
-            None
-        };
+        let termination =
+            if !rhs_norm.is_finite() || !threshold.is_finite() || !initial_residual.is_finite() {
+                Some(Termination::NonFinite)
+            } else if initial_residual <= threshold {
+                Some(Termination::InitialResidual)
+            } else {
+                None
+            };
         if let Some(termination) = termination {
             return Ok(Stage::Complete(SolveReport::new(
                 termination,
