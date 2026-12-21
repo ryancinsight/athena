@@ -367,3 +367,65 @@ fn backend_and_algorithm_markers_are_zero_sized() {
     assert_eq!(core::mem::size_of_val(&dot), 0);
     assert_eq!(core::mem::size_of_val(&norm), 0);
 }
+
+fn rejects_nonfinite_convergence_scale<T: RealScalar + RealField + core::fmt::Debug>(
+    rhs: T,
+    guess: T,
+    relative: T,
+) {
+    let backend = LetoBackend::<T>::default();
+    let one = T::from_f64(1.0);
+    let zero = T::from_f64(0.0);
+    let identity = [one, zero, zero, one];
+    let operator = BorrowedDenseOperator::new(2, &identity).expect("invariant: square identity");
+    let right_hand_side =
+        Array1::from_shape_vec([2], vec![rhs; 2]).expect("invariant: vector shape");
+    let mut solution =
+        Array1::from_shape_vec([2], vec![guess; 2]).expect("invariant: vector shape");
+    let mut workspace = CgWorkspace::new(&backend, 2).expect("invariant: host workspace");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(one),
+        RelativeTolerance::from_ratio(relative),
+        10,
+    )
+    .expect("invariant: finite tolerance");
+    let report = Cg::solve_into(
+        &backend,
+        &operator,
+        &Identity,
+        &right_hand_side,
+        &mut solution,
+        &mut workspace,
+        policy,
+    )
+    .expect("invariant: matching dimensions");
+    assert!(report.initial_residual_norm.is_finite());
+    assert_eq!(report.termination, Termination::NonFinite);
+    assert!(!report.converged());
+    assert_eq!(report.iterations, 0);
+    assert_eq!(report.preconditioner_applications, 0);
+    assert_eq!(
+        solution.as_slice().expect("invariant: contiguous shape"),
+        &[guess; 2]
+    );
+}
+
+#[test]
+fn cg_rejects_overflowing_rhs_norm_with_finite_f64_residual() {
+    rejects_nonfinite_convergence_scale(1.5e308_f64, 0.5e308, 1.0e-12);
+}
+
+#[test]
+fn cg_rejects_overflowing_rhs_norm_with_finite_f32_residual() {
+    rejects_nonfinite_convergence_scale(3.0e38_f32, 1.0e38, 1.0e-6);
+}
+
+#[test]
+fn cg_rejects_overflowing_rhs_norm_with_absolute_tolerance_only() {
+    rejects_nonfinite_convergence_scale(1.5e308_f64, 1.5e308, 0.0);
+}
+
+#[test]
+fn cg_rejects_overflowing_threshold_with_finite_rhs_norm() {
+    rejects_nonfinite_convergence_scale(1.0e308_f64, 0.5e308, 2.0);
+}

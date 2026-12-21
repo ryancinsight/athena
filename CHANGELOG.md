@@ -12,6 +12,11 @@ All notable changes to Athena are documented in this file.
   complex coefficients without forming a real-equivalent system.
   (kwavers#1912)
 
+### Fixed
+
+- Conjugate gradient no longer reports initial convergence when the
+  right-hand-side norm or residual threshold is non-finite ([#254](https://github.com/ryancinsight/athena/issues/254)).
+
 ## athena-core 0.6.0, athena-leto, athena-hephaestus and athena-krylov 0.7.0 - 2026-12-19
 
 ### Breaking
