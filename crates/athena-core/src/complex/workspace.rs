@@ -28,7 +28,7 @@ pub struct ComplexGmresWorkspace {
     candidate: Vec<Complex64>,
 }
 
-fn filled<T: Clone>(length: usize, value: T) -> Result<Vec<T>, ComplexWorkspaceError> {
+pub(super) fn filled<T: Clone>(length: usize, value: T) -> Result<Vec<T>, ComplexWorkspaceError> {
     let mut result = Vec::new();
     result
         .try_reserve_exact(length)

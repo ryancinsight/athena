@@ -32,6 +32,10 @@ pub mod scale;
 pub mod solver;
 
 pub use backend::KrylovBackend;
+pub use complex::lasso::{
+    ComplexLassoWorkspace, ComplexRectangularOperator, LassoError, LassoMethod, LassoOptions,
+    LassoReport, LassoState, complex_shrink,
+};
 pub use complex::{
     Complex64, ComplexGmresWorkspace, ComplexIdentity, ComplexLinearOperator,
     ComplexPreconditioner, ComplexWorkspaceError,

@@ -4,6 +4,7 @@
 //! coefficients as a real block matrix. Accelerator support remains a
 //! separate backend concern. Arithmetic is supplied by Eunomia.
 mod execution;
+pub mod lasso;
 mod rank_deficient;
 mod workspace;
 

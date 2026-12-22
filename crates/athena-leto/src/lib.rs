@@ -12,6 +12,7 @@
 pub mod backend;
 /// Native complex Leto host operators and preconditioners.
 pub mod complex;
+mod complex_rectangular;
 /// Backend error vocabulary.
 pub mod error;
 /// Reusable restarted-GMRES workspaces: the runtime restart bridge.
@@ -28,6 +29,7 @@ pub use complex::{
     BorrowedComplexDenseOperator, BorrowedComplexJacobi, ComplexGmresWorkspace, ComplexIdentity,
     ComplexJacobi,
 };
+pub use complex_rectangular::BorrowedComplexRectangularOperator;
 pub use error::LetoBackendError;
 pub use krylov::KrylovWorkspace;
 pub use operator::{

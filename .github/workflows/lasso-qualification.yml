@@ -1,0 +1,54 @@
+name: Complex LASSO qualification
+
+on:
+  push:
+    branches: [codex/259-complex-lasso]
+  pull_request:
+    paths:
+      - 'crates/athena-core/src/complex/**'
+      - 'crates/athena-leto/src/complex_rectangular.rs'
+      - 'crates/athena-leto/tests/lasso*.rs'
+      - '.github/workflows/lasso-qualification.yml'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: "0"
+      MALLOC_ARENA_MAX: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          toolchain: 1.97.0
+          components: rustfmt, clippy
+      - name: Check host contracts and no_std core
+        run: |
+          cargo fmt --all -- --check
+          cargo check --locked -p athena-core --no-default-features
+          cargo clippy --locked -p athena-core -p athena-leto --all-targets -- -D warnings
+      - name: Check stationarity, recovery and warm allocations in release
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            git rev-parse HEAD
+            rustc -Vv
+            lscpu | grep 'Model name'
+            cargo test --locked --release -p athena-leto --test 'lasso*' -- \
+              --include-ignored --nocapture --test-threads=1
+          } | tee qualification.log
+          {
+            echo '### Complex sparse recovery'
+            echo '```'
+            cat qualification.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
