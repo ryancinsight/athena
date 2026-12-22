@@ -41,7 +41,7 @@ pub trait ComplexRectangularOperator {
 pub enum LassoMethod {
     /// Plain proximal gradient.
     Ista,
-    /// Accelerated proximal gradient. Objective values can be nonmonotone.
+    /// Accelerated proximal gradient. An objective increase restarts momentum.
     Fista,
 }
 

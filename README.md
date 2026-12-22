@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/ryancinsight/athena/actions/workflows/ci.yml/badge.svg)](https://github.com/ryancinsight/athena/actions/workflows/ci.yml)
 
-Athena is Atlas's iterative-solver provider. `athena-core` exports seven
-solver recurrences:
+Athena is Atlas's iterative-solver provider. `athena-core` exports these backend-neutral
+linear solver recurrences:
 
 | Solver | System | Operator contract | Storage per solve |
 | --- | --- | --- | --- |
@@ -56,6 +56,45 @@ Athena is independently versioned and consumed by the
 [Atlas multiphysics stack](https://github.com/ryancinsight/atlas). The
 cross-repository ownership and migration boundary is recorded in
 [Atlas ADR 0022](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0022-horae-athena-provider-extraction.md).
+
+## Complex sparse recovery
+
+Use `ComplexLassoWorkspace::solve` on host slices to minimize
+`½ ‖Ax − b‖₂² + λ Σ |xⱼ|`. Set λ to zero for complex least squares.
+`athena_leto::BorrowedComplexRectangularOperator` accepts a borrowed
+row-major matrix. Matrix-free consumers implement
+`athena_core::ComplexRectangularOperator`, including the conjugate transpose
+`apply_adjoint`. Both products overwrite their output slices.
+
+- Choose `LassoMethod::Ista` for plain proximal gradient or
+  `LassoMethod::Fista` for acceleration with momentum restart when the
+  objective rises. Each call warms from the supplied solution and resets
+  momentum. The solver doubles the initial curvature until
+  `‖A d‖₂ ≤ √L ‖d‖₂` for the proposed step d, with up to 64 doublings.
+- Inspect `report.termination` before consuming a solution. At the initial
+  point, configured checks and iteration limit, convergence requires
+  `kkt ≤ max(atol, rtol ‖Aᴴ b‖∞)`. For `g = Aᴴ(Ax − b)`, the violation
+  is the maximum of `|gⱼ + λ xⱼ/|xⱼ||` on active coefficients and
+  `max(0, |gⱼ| − λ)` on zero coefficients. A penalized solution can have
+  nonzero data residual. A rounded-away step can signal stagnation.
+- Stream objective history with the observation closure. The workspace
+  holds `rows + 4 × columns` complex numbers, independent of the iteration
+  budget. Operator and observer storage belong to the caller.
+
+The [circular synthesis test](crates/athena-leto/tests/lasso_vortex.rs)
+uses a fixed analytic radiation pattern. It exercises the three-mode
+case independently of the original study data. Kwavers owns the general
+[basis and purity analysis](https://github.com/ryancinsight/kwavers/issues/1979)
+and [drive selection](https://github.com/ryancinsight/kwavers/issues/1980).
+Keep direct phase assignment as the default for sparse focused arrays.
+The December 21 comparison reported RAND64 purity of 0.961 for the phase
+law versus 0.24 for sparse modal synthesis. A circular far-field result
+does not establish focal performance.
+
+Run `cargo test --locked --release -p athena-leto --test 'lasso*' -- --include-ignored --nocapture --test-threads=1`
+to check the numerical references, measure allocations and compare
+interleaved fresh and reused solves on the same host. Timings describe
+the measured workload and are informational.
 
 ## Deflation and spectral iteration
 

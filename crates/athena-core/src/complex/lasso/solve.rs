@@ -203,6 +203,7 @@ impl ComplexLassoWorkspace {
         )?;
         let mut backtracks = 0;
         let mut momentum = 1.0;
+        let mut extrapolated = false;
         observe(state);
         let termination = loop {
             let last = state.iterations == policy.max_iterations();
@@ -218,7 +219,7 @@ impl ComplexLassoWorkspace {
             if last {
                 break Termination::MaxIterations;
             }
-            if method == LassoMethod::Fista && state.iterations >= 2 {
+            if extrapolated {
                 if !self.base.iter().copied().all(finite) {
                     return Err(LassoError::Numerical);
                 }
@@ -239,15 +240,19 @@ impl ComplexLassoWorkspace {
                 state.lipschitz = curvature;
                 break Termination::Stagnated;
             }
-            let beta = if method == LassoMethod::Fista {
+            // Restart on an objective increase, keeping the accepted step
+            // but discarding momentum before the next extrapolation.
+            let beta = if method == LassoMethod::Fista && next.objective <= state.objective {
                 let t =
                     0.5 * (1.0 + <f64 as NumericElement>::sqrt(1.0 + 4.0 * momentum * momentum));
                 let beta = (momentum - 1.0) / t;
                 momentum = t;
                 beta
             } else {
+                momentum = 1.0;
                 0.0
             };
+            extrapolated = beta != 0.0;
             for ((y, &new), &old) in self.base.iter_mut().zip(&self.trial).zip(solution.iter()) {
                 *y = if beta == 0.0 {
                     new

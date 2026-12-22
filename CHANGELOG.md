@@ -6,6 +6,10 @@ All notable changes to Athena are documented in this file.
 
 ### Added
 
+- Complex ISTA and FISTA for rectangular dense and matrix-free maps,
+  with Hermitian adjoints, streamed diagnostics and reusable host storage
+  ([#259](https://github.com/ryancinsight/athena/issues/259)).
+
 - Native host complex restarted GMRES, with reusable workspace and right
   complex preconditioning, verifies the original-system residual and spends
   at most the requested Krylov-step budget. The dense Leto adapter borrows
