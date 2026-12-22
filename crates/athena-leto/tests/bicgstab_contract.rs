@@ -338,3 +338,99 @@ fn dimension_mismatch_is_rejected() {
 
     assert!(matches!(outcome, Err(SolveError::DimensionMismatch { .. })));
 }
+
+#[derive(Default)]
+struct ResidualLog(Vec<(usize, f64)>);
+
+impl athena_core::IterationObserver<f64> for ResidualLog {
+    fn observe(&mut self, state: athena_core::IterationState<f64>) {
+        self.0.push((state.iteration, state.residual_norm));
+    }
+}
+
+#[test]
+fn rejected_confirmation_preserves_invariant_block_and_reports_each_step() {
+    let backend = LetoBackend::<f64>::default();
+    let matrix = CsrMatrix::from_parts(
+        vec![-1e6, 1e6, 1.0, 1e-6],
+        vec![1, 0, 2, 3],
+        vec![0, 1, 2, 3, 4],
+        4,
+        4,
+    )
+    .expect("valid block-diagonal matrix");
+    let operator = CsrOperator::new(matrix).expect("square matrix");
+    let rhs = vector(&[-1e6, 1e6, 1.0, 1e-6]);
+    let mut x = vector(&[1.0, 1.0, 1e12, 1e12]);
+    let mut workspace = BiCgStabWorkspace::new(&backend, 4).expect("workspace");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(1e-11),
+        RelativeTolerance::from_ratio(0.0),
+        20,
+    )
+    .expect("valid policy");
+    let mut log = ResidualLog::default();
+    let report = BiCgStab::solve_with_observer(
+        &backend,
+        &operator,
+        &Identity,
+        &rhs,
+        &mut x,
+        &mut workspace,
+        policy,
+        &mut log,
+    )
+    .expect("solve should not error");
+    let x = x.as_slice().expect("contiguous");
+    assert_eq!(x[0].to_bits(), 1.0_f64.to_bits());
+    assert_eq!(x[1].to_bits(), 1.0_f64.to_bits());
+    let true_norm = (1.0 - x[2]).hypot(1e-6 - 1e-6 * x[3]);
+    assert_eq!(report.termination, Termination::Converged);
+    assert!(true_norm <= 1e-11);
+    assert_eq!(log.0.len(), report.iterations);
+    assert!(
+        log.0
+            .iter()
+            .zip(1..)
+            .all(|(&(i, _), expected)| i == expected)
+    );
+    assert!(log.0.last().expect("terminal iteration").1 <= 1e-11);
+}
+
+#[test]
+fn rejected_full_step_reports_true_residual_at_iteration_limit() {
+    let backend = LetoBackend::<f64>::default();
+    let matrix = CsrMatrix::from_parts(vec![1.0, 1.0, 5.0], vec![0, 1, 2], vec![0, 1, 2, 3], 3, 3)
+        .expect("valid diagonal matrix");
+    let operator = CsrOperator::new(matrix).expect("square matrix");
+    let rhs = vector(&[1.0, 1.0, 5.0]);
+    let mut x = vector(&[1e16; 3]);
+    let mut workspace = BiCgStabWorkspace::new(&backend, 3).expect("workspace");
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(2.5),
+        RelativeTolerance::from_ratio(0.0),
+        2,
+    )
+    .expect("valid policy");
+    let mut log = ResidualLog::default();
+    let report = BiCgStab::solve_with_observer(
+        &backend,
+        &operator,
+        &Identity,
+        &rhs,
+        &mut x,
+        &mut workspace,
+        policy,
+        &mut log,
+    )
+    .expect("solve");
+    // Initial A*x, two full steps (two applies each), then A*x verification.
+    assert_eq!(report.operator_applications, 6);
+    assert_eq!(report.termination, Termination::MaxIterations);
+    assert_eq!(log.0.len(), 2);
+    assert_eq!(log.0[1].1.to_bits(), report.final_residual_norm.to_bits());
+    let x = x.as_slice().expect("contiguous");
+    let true_norm = (1.0 - x[0]).hypot(1.0 - x[1]).hypot(5.0 - 5.0 * x[2]);
+    assert!((report.final_residual_norm - true_norm).abs() < 1e-12);
+    assert!(true_norm > 2.5);
+}

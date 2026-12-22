@@ -83,14 +83,7 @@ where
             )));
         }
 
-        // The shadow residual is fixed at r̂₀ = r₀; the recurrence only ever
-        // reads it, so it is never refreshed.
-        self.backend
-            .copy(
-                self.backend.view(&self.workspace.residual),
-                self.backend.view_mut(&mut self.workspace.shadow),
-            )
-            .map_err(SolveError::Backend)?;
+        self.seed_shadow()?;
 
         Ok(Stage::Continue(BiCgStabState {
             initial_residual,
@@ -99,6 +92,7 @@ where
             rho: <B::Scalar as NumericElement>::ONE,
             alpha: <B::Scalar as NumericElement>::ONE,
             omega: <B::Scalar as NumericElement>::ONE,
+            restart_direction: true,
             iterations: 0,
             operator_applications: 1,
             preconditioner_applications: 0,
@@ -144,6 +138,7 @@ where
         if let Some(termination) = self.update_direction(state, rho)? {
             return Ok(Step::Complete(state.report(termination)));
         }
+        state.restart_direction = false;
         state.rho = rho;
 
         self.form_image(state)?;
@@ -205,18 +200,12 @@ where
             return Ok(Step::Complete(state.report(Termination::NonFinite)));
         }
         state.last_residual = recursive_residual;
-        if self.policy.should_check(state.iterations) {
-            self.observer.observe(IterationState::new(
-                state.iterations,
-                recursive_residual,
-                state.threshold,
-            ));
-        }
         if recursive_residual <= state.threshold {
             return Ok(self
                 .confirm_convergence(state)?
                 .map_or(Step::Continue, Step::Complete));
         }
+        self.observe_residual(state);
         // A vanishing stabilizer coefficient leaves r unchanged by the
         // stabilizer step, so the next direction update would divide by zero.
         if state.omega == zero {
@@ -225,14 +214,14 @@ where
         Ok(Step::Continue)
     }
 
-    /// Set the direction to the residual on the first step, else advance the
-    /// direction recurrence in place.
+    /// Seed the direction on the first step of each recurrence; otherwise
+    /// advance it in place.
     fn update_direction(
         &mut self,
         state: &BiCgStabState<B::Scalar>,
         rho: B::Scalar,
     ) -> ExecutionResult<B, Option<Termination>> {
-        if state.iterations == 0 {
+        if state.restart_direction {
             self.backend
                 .copy(
                     self.backend.view(&self.workspace.residual),
@@ -418,12 +407,36 @@ where
         if !true_residual.is_finite() {
             return Ok(Some(state.report(Termination::NonFinite)));
         }
+        self.observe_residual(state);
         if true_residual <= state.threshold {
             return Ok(Some(state.report(Termination::Converged)));
         }
-        // The shadow residual stays fixed at r̂₀ across the reset, as the
-        // recurrence requires.
+        // Recomputing the true residual replaced v with A·x. Start a fresh
+        // recurrence at the current iterate rather than reusing v or omega.
+        if state.iterations < self.policy.max_iterations() {
+            self.seed_shadow()?;
+            state.restart_direction = true;
+        }
         Ok(None)
+    }
+
+    fn seed_shadow(&mut self) -> ExecutionResult<B, ()> {
+        self.backend
+            .copy(
+                self.backend.view(&self.workspace.residual),
+                self.backend.view_mut(&mut self.workspace.shadow),
+            )
+            .map_err(SolveError::Backend)
+    }
+
+    fn observe_residual(&mut self, state: &BiCgStabState<B::Scalar>) {
+        if self.policy.should_check(state.iterations) {
+            self.observer.observe(IterationState::new(
+                state.iterations,
+                state.last_residual,
+                state.threshold,
+            ));
+        }
     }
 
     fn recompute_residual(&mut self) -> ExecutionResult<B, B::Scalar> {
@@ -467,6 +480,7 @@ pub(super) struct BiCgStabState<T> {
     rho: T,
     alpha: T,
     omega: T,
+    restart_direction: bool,
     iterations: usize,
     operator_applications: usize,
     preconditioner_applications: usize,
