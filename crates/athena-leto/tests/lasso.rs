@@ -249,3 +249,45 @@ fn matrix_free_failure_preserves_last_commit_and_reuse() {
         close(x[0], ONE.scale(0.8), 1e-10);
     }
 }
+
+#[test]
+fn acceleration_and_restart_follow_the_scalar_quadratic() {
+    // For A=b=1 and L=2 a plain step halves the distance to one.
+    // The first nonzero momentum acts on x2 - x1 = 1/4 before step 3.
+    let a = Dense::new(1, 1, &[ONE]).expect("shape");
+    let mut work = Workspace::new(1, 1).expect("workspace");
+    let t1 = 0.5 * (1.0 + 5.0_f64.sqrt());
+    let t2 = 0.5 * (1.0 + (1.0 + 4.0 * t1 * t1).sqrt());
+    for method in [Ista, Fista] {
+        let mut x = [ZERO];
+        let mut history = Vec::new();
+        let mut opts = options(method, 0.0);
+        opts.initial_lipschitz = 2.0;
+        opts.policy = ConvergencePolicy::new(
+            AbsoluteTolerance::from_residual_units(0.0),
+            RelativeTolerance::from_ratio(0.0),
+            6,
+        )
+        .expect("policy");
+        let report = work
+            .solve(&a, &[ONE], &mut x, opts, |s| history.push(s))
+            .expect("solve");
+        assert_eq!(report.termination, Termination::MaxIterations);
+        assert_eq!(report.state.iterations, 6);
+        assert_eq!(history.len(), 7);
+        let beta = if method == Fista {
+            (t1 - 1.0) / t2
+        } else {
+            0.0
+        };
+        assert!((history[3].residual - (1.0 - beta) / 8.0).abs() < 1e-15);
+        if method == Fista {
+            // Step five overshoots. Dropping momentum then quarters the cost.
+            assert!(history[5].objective > history[4].objective);
+            assert!((history[6].objective - 0.25 * history[5].objective).abs() < 1e-16);
+            close(x[0], ONE.scale(1.008_046_467_823_825_2), 1e-14);
+        } else {
+            close(x[0], ONE.scale(63.0 / 64.0), 1e-15);
+        }
+    }
+}
