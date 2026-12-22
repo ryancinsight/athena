@@ -14,6 +14,10 @@ All notable changes to Athena are documented in this file.
 
 ### Fixed
 
+- BiCGSTAB now starts a fresh recurrence when a true-residual check rejects
+  apparent convergence and reports that true residual to the configured
+  observer ([#253](https://github.com/ryancinsight/athena/issues/253)).
+
 - Conjugate gradient no longer reports initial convergence when the
   right-hand-side norm or residual threshold is non-finite ([#254](https://github.com/ryancinsight/athena/issues/254)).
 
