@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.7.1"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -19,20 +19,20 @@ repository = "https://github.com/ryancinsight/athena"
 publish = true
 
 [workspace.dependencies]
-athena-core = { path = "crates/athena-core", version = "0.6.1" }
-athena-hephaestus = { path = "crates/athena-hephaestus", version = "0.7.1" }
-athena-leto = { path = "crates/athena-leto", version = "0.7.1" }
-aequitas = { version = "0.11.0", default-features = false }
+athena-core = { path = "crates/athena-core", version = "0.7.0" }
+athena-hephaestus = { path = "crates/athena-hephaestus", version = "0.8.0" }
+athena-leto = { path = "crates/athena-leto", version = "0.8.0" }
+aequitas = { version = "0.12.0", default-features = false }
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", features = ["eunomia"] }
 mnemosyne-arena = { version = "0.8.0", features = ["eunomia"] }
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
-eunomia = { version = "0.13.1", default-features = false }
-leto = { version = "0.53.0", default-features = false, features = ["std"] }
-leto-ops = { version = "0.53.0", default-features = false, features = ["std"] }
-hephaestus-core = { version = "0.35.0", default-features = false }
-hephaestus-wgpu = { version = "0.35.0", default-features = false, features = ["sparse"] }
+eunomia = { version = "0.13.6", default-features = false }
+leto = { version = "0.55.0", default-features = false, features = ["std"] }
+leto-ops = { version = "0.56.0", default-features = false, features = ["std"] }
+hephaestus-core = { version = "0.39.0", default-features = false }
+hephaestus-wgpu = { version = "0.37.0", default-features = false, features = ["sparse"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 criterion = "0.8"
 

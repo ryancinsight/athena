@@ -4,13 +4,18 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
-### Added
+## athena-core 0.7.0, athena-leto, athena-hephaestus and athena-krylov 0.8.0 - 2026-12-22
 
-- Native host complex restarted GMRES, with reusable workspace and right
-  complex preconditioning, verifies the original-system residual and spends
-  at most the requested Krylov-step budget. The dense Leto adapter borrows
-  complex coefficients without forming a real-equivalent system.
-  (kwavers#1912)
+### Breaking
+
+- [minor] athena-core 0.7.0 and athena-leto, athena-hephaestus and
+  athena-krylov 0.8.0 adopt the Aequitas 0.12.0, Eunomia 0.13.6, Leto 0.55.0,
+  Leto Ops 0.56.0, Hephaestus Core 0.39.0, and Hephaestus WGPU 0.37.0 cohort
+  (keeping published Mnemosyne Memory 0.11.0 and Mnemosyne Arena 0.8.0 in the
+  lockfile). Because Athena's public contracts expose Aequitas, Eunomia, Leto,
+  and Hephaestus types, update Athena and these providers together. No Athena
+  source changes were required. The lockfile resolves compatible patches
+  Eunomia 0.13.13, Leto 0.55.2, and Leto Ops 0.56.1.
 
 ### Fixed
 
@@ -20,6 +25,16 @@ All notable changes to Athena are documented in this file.
 
 - Conjugate gradient no longer reports initial convergence when the
   right-hand-side norm or residual threshold is non-finite ([#254](https://github.com/ryancinsight/athena/issues/254)).
+
+## athena-core 0.6.1, athena-leto, athena-hephaestus and athena-krylov 0.7.1 - 2026-12-19
+
+### Added
+
+- Native host complex restarted GMRES, with reusable workspace and right
+  complex preconditioning, verifies the original-system residual and spends
+  at most the requested Krylov-step budget. The dense Leto adapter borrows
+  complex coefficients without forming a real-equivalent system.
+  (kwavers#1912)
 
 ## athena-core 0.6.0, athena-leto, athena-hephaestus and athena-krylov 0.7.0 - 2026-12-19
 
