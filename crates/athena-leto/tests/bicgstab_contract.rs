@@ -400,16 +400,20 @@ fn rejected_confirmation_preserves_invariant_block_and_reports_each_step() {
 #[test]
 fn rejected_full_step_reports_true_residual_at_iteration_limit() {
     let backend = LetoBackend::<f64>::default();
-    let matrix = CsrMatrix::from_parts(vec![1.0, 1.0, 5.0], vec![0, 1, 2], vec![0, 1, 2, 3], 3, 3)
+    // A small spectral split leaves a large half-step residual but a tiny
+    // recursive full-step residual. The large starting iterate loses the
+    // target in the initial subtraction, so the true residual still fails.
+    let diagonal = 1.0 + 1.0 / 268_435_456.0;
+    let matrix = CsrMatrix::from_parts(vec![1.0, diagonal], vec![0, 1], vec![0, 1, 2], 2, 2)
         .expect("valid diagonal matrix");
     let operator = CsrOperator::new(matrix).expect("square matrix");
-    let rhs = vector(&[1.0, 1.0, 5.0]);
-    let mut x = vector(&[1e16; 3]);
-    let mut workspace = BiCgStabWorkspace::new(&backend, 3).expect("workspace");
+    let rhs = vector(&[1.0; 2]);
+    let mut x = vector(&[1e16; 2]);
+    let mut workspace = BiCgStabWorkspace::new(&backend, 2).expect("workspace");
     let policy = ConvergencePolicy::new(
-        AbsoluteTolerance::from_residual_units(2.5),
+        AbsoluteTolerance::from_residual_units(0.25),
         RelativeTolerance::from_ratio(0.0),
-        2,
+        1,
     )
     .expect("valid policy");
     let mut log = ResidualLog::default();
@@ -424,13 +428,13 @@ fn rejected_full_step_reports_true_residual_at_iteration_limit() {
         &mut log,
     )
     .expect("solve");
-    // Initial A*x, two full steps (two applies each), then A*x verification.
-    assert_eq!(report.operator_applications, 6);
+    // Initial A*x, two applies for a full step, then A*x verification.
+    assert_eq!(report.operator_applications, 4);
     assert_eq!(report.termination, Termination::MaxIterations);
-    assert_eq!(log.0.len(), 2);
-    assert_eq!(log.0[1].1.to_bits(), report.final_residual_norm.to_bits());
+    assert_eq!(log.0.len(), 1);
+    assert_eq!(log.0[0].1.to_bits(), report.final_residual_norm.to_bits());
     let x = x.as_slice().expect("contiguous");
-    let true_norm = (1.0 - x[0]).hypot(1.0 - x[1]).hypot(5.0 - 5.0 * x[2]);
+    let true_norm = (1.0 - x[0]).hypot(1.0 - diagonal * x[1]);
     assert!((report.final_residual_norm - true_norm).abs() < 1e-12);
-    assert!(true_norm > 2.5);
+    assert!(true_norm > 0.25);
 }
