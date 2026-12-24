@@ -293,7 +293,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         P: Preconditioner<LetoBackend<T>>,
     {
         let dimension = matrix.nrows();
-        let mut workspace = match KrylovWorkspace::new(restart, dimension) {
+        let allocated = if preconditioner.is_identity() {
+            KrylovWorkspace::new_unpreconditioned(restart, dimension)
+        } else {
+            KrylovWorkspace::new(restart, dimension)
+        };
+        let mut workspace = match allocated {
             Ok(workspace) => workspace,
             Err(error) => {
                 tracing::warn!("{context}: workspace allocation failed ({error})");

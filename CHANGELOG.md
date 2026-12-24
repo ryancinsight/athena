@@ -4,6 +4,15 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- [minor] `Preconditioner::is_identity`, false by default and true for
+  `Identity`. GMRES then reads the Arnoldi basis in place and does not copy each
+  direction. `GmresWorkspace::new_unpreconditioned` and
+  `KrylovWorkspace::new_unpreconditioned` omit the preconditioned basis, which
+  is 46 % of the workspace at restart 16. The solver chain uses it for its
+  unpreconditioned tier. Solutions are unchanged.
+
 ## athena-core 0.7.0, athena-leto, athena-hephaestus and athena-krylov 0.8.0 - 2026-12-22
 
 ### Breaking
