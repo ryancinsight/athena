@@ -84,7 +84,8 @@ where
     let force = (0..ORDER)
         .map(|k| {
             let value = if k < FACES {
-                (k / (CELLS - 1)) as f64
+                let row = u32::try_from(k / (CELLS - 1)).expect("invariant: a small grid");
+                f64::from(row)
             } else {
                 0.0
             };
