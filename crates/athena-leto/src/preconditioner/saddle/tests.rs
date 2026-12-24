@@ -468,10 +468,9 @@ fn two_velocity_components_factor_a_planar_split() {
     assert_eq!(out[1].to_bits(), 1.0_f64.to_bits());
 }
 
-/// Every velocity touches both pressures, as on any mesh, so each entry of the
-/// pressure Schur complement is a sum over the velocities.
+/// Every velocity touches both pressures, as on any mesh.
 #[test]
-fn component_blocks_sum_the_products_of_a_coupled_schur_complement() {
+fn component_blocks_scale_the_pressure_by_the_schur_diagonal() {
     let gradient = [[1.0, -2.0], [2.0, 1.0], [1.0, 1.0], [-1.0, 2.0]];
     let momentum = [4.0, 4.0, 2.0, 2.0];
     let (mut values, mut columns, mut row_ptr) = (Vec::new(), Vec::new(), vec![0_usize]);
@@ -504,8 +503,8 @@ fn component_blocks_sum_the_products_of_a_coupled_schur_complement() {
         out.view_mut(),
     )
     .expect("invariant: shapes agree");
-    // -D F^-1 G = [[-2.25, 0.5], [0.5, -3.75]], lumped to its row sums.
-    let pressure = [1.0 / -1.75, 1.0 / -3.25];
+    // -D F^-1 G = [[-2.25, 0.5], [0.5, -3.75]].
+    let pressure = [1.0 / -2.25, 1.0 / -3.75];
     for (index, want) in pressure.into_iter().enumerate() {
         assert!((out[4 + index] - want).abs() <= 16.0 * f64::EPSILON);
     }
@@ -513,4 +512,14 @@ fn component_blocks_sum_the_products_of_a_coupled_schur_complement() {
         let want = -(first * pressure[0] + second * pressure[1]) / diagonal;
         assert!((out[row] - want).abs() <= 16.0 * f64::EPSILON, "{row}");
     }
+}
+
+/// A pressure row that stores a zero diagonal gets its pivot in that entry.
+#[test]
+fn a_stored_zero_diagonal_is_replaced_in_place() {
+    let matrix = csr!(f64, [2.0, 1.0, 0.0], [0usize, 0, 1], [0usize, 1, 3], 2, 2);
+    let stable = super::matrix::stabilize_preconditioner_diagonal(&matrix, 1e-12)
+        .expect("a stored zero is no second entry");
+    assert_eq!(stable.nnz(), 3);
+    assert!(stable.get(1, 1).is_some_and(|value| value > 0.0));
 }

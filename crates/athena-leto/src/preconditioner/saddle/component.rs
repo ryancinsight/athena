@@ -20,7 +20,6 @@ use leto_ops::{
     CscMatrix, CsrMatrix, OwnedNumericLu, RealScalar, SparseLuSolver, SymbolicLu, factor_symbolic,
 };
 
-use super::diagonal::{DiagonalPreconditioner, lumped_pressure_preconditioner};
 use super::matrix::{RowBuilder, stabilize_preconditioner_diagonal};
 use super::physics::VelocityComponentCount;
 use super::simple::SimplePreconditioner;
@@ -44,76 +43,14 @@ fn component_split(
     Ok((velocity_components, n_velocity / velocity_components))
 }
 
-/// `C - D diag(A)^-1 G`, the pressure block of the system less the products of the
-/// divergence and gradient through the momentum diagonal.
-fn pressure_schur<T>(
-    matrix: &CsrMatrix<T>,
-    simple: &SimplePreconditioner<T>,
-) -> Result<CsrMatrix<T>, LetoError>
-where
-    T: RealField + Copy + RealScalar,
-{
-    let n_pressure = simple.divergence().nrows();
-    let n_velocity = simple.divergence().ncols();
-    let mut pressure_matrix = RowBuilder::new(n_pressure, n_pressure);
-    // Pressure columns of one row share velocities, so their products meet in the
-    // same entry and are summed before the row is stored.
-    let mut sums = vec![<T as NumericElement>::ZERO; n_pressure];
-    let mut met = vec![false; n_pressure];
-    let mut columns: Vec<usize> = Vec::new();
-    for pressure_row in 0..n_pressure {
-        let mut add = |column: usize, value: T| {
-            if !std::mem::replace(&mut met[column], true) {
-                columns.push(column);
-            }
-            sums[column] += value;
-        };
-        let row = matrix.row(n_velocity + pressure_row);
-        for (&column, &value) in row.col_indices().iter().zip(row.values()) {
-            if let Some(pressure_column) = column
-                .checked_sub(n_velocity)
-                .filter(|&index| index < n_pressure)
-            {
-                add(pressure_column, value);
-            }
-        }
-        let divergence = simple.divergence().row(pressure_row);
-        for (&velocity, &divergence_value) in
-            divergence.col_indices().iter().zip(divergence.values())
-        {
-            let momentum_inverse = simple.momentum_inv().diag_inv()[velocity];
-            let gradient = simple.gradient().row(velocity);
-            for (&pressure_column, &gradient_value) in
-                gradient.col_indices().iter().zip(gradient.values())
-            {
-                add(
-                    pressure_column,
-                    -divergence_value * momentum_inverse * gradient_value,
-                );
-            }
-        }
-        for column in columns.drain(..) {
-            met[column] = false;
-            let value = std::mem::replace(&mut sums[column], <T as NumericElement>::ZERO);
-            pressure_matrix.add_entry(pressure_row, column, value)?;
-        }
-    }
-    pressure_matrix.build()
-}
-
 /// Component-block sparse-LU preconditioner for a component-major saddle
 /// system.
 pub struct ComponentBlockPreconditioner<T: RealField + RealScalar> {
     momentum_blocks: Vec<OwnedNumericLu<T>>,
-    pressure_block: PressureBlock<T>,
     simple: SimplePreconditioner<T>,
     component_size: usize,
     n_velocity: usize,
     n_pressure: usize,
-}
-
-enum PressureBlock<T: RealField + RealScalar> {
-    LumpedDiagonal(DiagonalPreconditioner<T>),
 }
 
 /// Cached provider symbolic factors for an unchanged reduced FEM topology.
@@ -310,18 +247,9 @@ where
         }
 
         let simple = SimplePreconditioner::new(matrix, n_velocity, n_pressure)?;
-        let pressure_matrix = stabilize_preconditioner_diagonal(
-            &pressure_schur(matrix, &simple)?,
-            SparseLuSolver::default().pivot_tolerance,
-        )?;
-
-        let pressure_block =
-            PressureBlock::LumpedDiagonal(lumped_pressure_preconditioner(&pressure_matrix));
-
         Ok((
             Self {
                 momentum_blocks,
-                pressure_block,
                 simple,
                 component_size,
                 n_velocity,
@@ -370,29 +298,17 @@ where
             }
         }
 
-        let mut pressure_rhs = Array1::zeros([self.n_pressure]);
+        // The Schur diagonal of SIMPLE scales the pressure. A row sum would not do: a
+        // constant pressure drives no flow, so the sum is zero except for what an open
+        // boundary, a small compressibility or rounding leaves of it.
         for pressure_index in 0..self.n_pressure {
-            pressure_rhs[pressure_index] = residual[self.n_velocity + pressure_index];
-            let mut divergence_u = <T as NumericElement>::ZERO;
+            let mut pressure = residual[self.n_velocity + pressure_index];
             let row = self.simple.divergence().row(pressure_index);
             for (&velocity, &value) in row.col_indices().iter().zip(row.values()) {
-                divergence_u += value * output[velocity];
+                pressure -= value * output[velocity];
             }
-            pressure_rhs[pressure_index] -= divergence_u;
-        }
-
-        let pressure = match &self.pressure_block {
-            PressureBlock::LumpedDiagonal(preconditioner) => {
-                let mut pressure = Array1::zeros([self.n_pressure]);
-                for index in 0..self.n_pressure {
-                    pressure[index] = pressure_rhs[index] * preconditioner.diag_inv()[index];
-                }
-                pressure
-            }
-        };
-
-        for pressure_index in 0..self.n_pressure {
-            output[self.n_velocity + pressure_index] = pressure[pressure_index];
+            output[self.n_velocity + pressure_index] =
+                pressure * self.simple.schur_diag_inv()[pressure_index];
         }
 
         // Velocity correction through the exact factored component blocks:
