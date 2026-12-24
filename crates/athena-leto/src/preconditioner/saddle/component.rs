@@ -44,6 +44,63 @@ fn component_split(
     Ok((velocity_components, n_velocity / velocity_components))
 }
 
+/// `C - D diag(A)^-1 G`, the pressure block of the system less the products of the
+/// divergence and gradient through the momentum diagonal.
+fn pressure_schur<T>(
+    matrix: &CsrMatrix<T>,
+    simple: &SimplePreconditioner<T>,
+) -> Result<CsrMatrix<T>, LetoError>
+where
+    T: RealField + Copy + RealScalar,
+{
+    let n_pressure = simple.divergence().nrows();
+    let n_velocity = simple.divergence().ncols();
+    let mut pressure_matrix = RowBuilder::new(n_pressure, n_pressure);
+    // Pressure columns of one row share velocities, so their products meet in the
+    // same entry and are summed before the row is stored.
+    let mut sums = vec![<T as NumericElement>::ZERO; n_pressure];
+    let mut met = vec![false; n_pressure];
+    let mut columns: Vec<usize> = Vec::new();
+    for pressure_row in 0..n_pressure {
+        let mut add = |column: usize, value: T| {
+            if !std::mem::replace(&mut met[column], true) {
+                columns.push(column);
+            }
+            sums[column] += value;
+        };
+        let row = matrix.row(n_velocity + pressure_row);
+        for (&column, &value) in row.col_indices().iter().zip(row.values()) {
+            if let Some(pressure_column) = column
+                .checked_sub(n_velocity)
+                .filter(|&index| index < n_pressure)
+            {
+                add(pressure_column, value);
+            }
+        }
+        let divergence = simple.divergence().row(pressure_row);
+        for (&velocity, &divergence_value) in
+            divergence.col_indices().iter().zip(divergence.values())
+        {
+            let momentum_inverse = simple.momentum_inv().diag_inv()[velocity];
+            let gradient = simple.gradient().row(velocity);
+            for (&pressure_column, &gradient_value) in
+                gradient.col_indices().iter().zip(gradient.values())
+            {
+                add(
+                    pressure_column,
+                    -divergence_value * momentum_inverse * gradient_value,
+                );
+            }
+        }
+        for column in columns.drain(..) {
+            met[column] = false;
+            let value = std::mem::replace(&mut sums[column], <T as NumericElement>::ZERO);
+            pressure_matrix.add_entry(pressure_row, column, value)?;
+        }
+    }
+    pressure_matrix.build()
+}
+
 /// Component-block sparse-LU preconditioner for a component-major saddle
 /// system.
 pub struct ComponentBlockPreconditioner<T: RealField + RealScalar> {
@@ -253,36 +310,8 @@ where
         }
 
         let simple = SimplePreconditioner::new(matrix, n_velocity, n_pressure)?;
-        let mut pressure_matrix = RowBuilder::new(n_pressure, n_pressure);
-        for pressure_row in 0..n_pressure {
-            let row = matrix.row(n_velocity + pressure_row);
-            for (&column, &value) in row.col_indices().iter().zip(row.values()) {
-                if let Some(pressure_column) = column
-                    .checked_sub(n_velocity)
-                    .filter(|&index| index < n_pressure)
-                {
-                    pressure_matrix.add_entry(pressure_row, pressure_column, value)?;
-                }
-            }
-            let divergence = simple.divergence().row(pressure_row);
-            for (&velocity, &divergence_value) in
-                divergence.col_indices().iter().zip(divergence.values())
-            {
-                let momentum_inverse = simple.momentum_inv().diag_inv()[velocity];
-                let gradient = simple.gradient().row(velocity);
-                for (&pressure_column, &gradient_value) in
-                    gradient.col_indices().iter().zip(gradient.values())
-                {
-                    pressure_matrix.add_entry(
-                        pressure_row,
-                        pressure_column,
-                        -divergence_value * momentum_inverse * gradient_value,
-                    )?;
-                }
-            }
-        }
         let pressure_matrix = stabilize_preconditioner_diagonal(
-            &pressure_matrix.build()?,
+            &pressure_schur(matrix, &simple)?,
             SparseLuSolver::default().pivot_tolerance,
         )?;
 

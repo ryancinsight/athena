@@ -68,17 +68,22 @@ pub(super) fn lumped_pressure_preconditioner<T: RealField + Copy + RealScalar>(
     let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
     let mut diag_inv = Array1::zeros([rows]);
     for row_index in 0..rows {
-        let row_sum = matrix
-            .row(row_index)
-            .values()
-            .iter()
-            .copied()
-            .fold(<T as NumericElement>::ZERO, |sum, value| sum + value);
-        let scale = if NumericElement::abs(row_sum) > absence {
-            row_sum
-        } else {
-            get_diagonal(matrix, row_index)
-        };
+        let row = matrix.row(row_index);
+        let (mut row_sum, mut magnitude) =
+            (<T as NumericElement>::ZERO, <T as NumericElement>::ZERO);
+        for &value in row.values() {
+            row_sum += value;
+            magnitude += NumericElement::abs(value);
+        }
+        // Away from an open boundary the entries of a pressure row cancel, and what is
+        // left of their sum is rounding.
+        let rounding = from_usize::<T>(4 * row.nnz()) * <T as RealField>::EPSILON * magnitude;
+        let scale =
+            if NumericElement::abs(row_sum) > absence && NumericElement::abs(row_sum) > rounding {
+                row_sum
+            } else {
+                get_diagonal(matrix, row_index)
+            };
         diag_inv[row_index] = if NumericElement::abs(scale) > absence {
             <T as NumericElement>::ONE / scale
         } else {

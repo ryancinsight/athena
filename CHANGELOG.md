@@ -13,6 +13,19 @@ All notable changes to Athena are documented in this file.
   is 46 % of the workspace at restart 16. The solver chain uses it for its
   unpreconditioned tier. Solutions are unchanged.
 
+### Fixed
+
+- [patch] `ComponentBlockPreconditioner` accepts saddle systems whose velocities
+  touch several pressures, which is every system from a mesh. Their products
+  meet in the same entry of the pressure block and are now summed. The
+  constructor refused them as duplicate columns, so `LinearSolverChain` passed
+  over this tier with only a debug message. A row of the pressure block
+  whose entries cancel now counts as zero at the precision in use, so `f32`
+  solves converge as well. An enclosed Stokes flow on 12 × 12 cells takes 14
+  GMRES iterations, against 104 with SIMPLE and 245 without a preconditioner.
+- [patch] The warm solver chain builds its block-diagonal preconditioner once
+  instead of twice.
+
 ## athena-core 0.7.0, athena-leto, athena-hephaestus and athena-krylov 0.8.0 - 2026-12-22
 
 ### Breaking

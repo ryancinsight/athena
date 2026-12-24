@@ -137,25 +137,20 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
         ) {
             return true;
         }
-        let block_built = BlockDiagonalPreconditioner::with_physics(
+        let block = BlockDiagonalPreconditioner::with_physics(
             matrix,
             n_velocity_dof,
             n_pressure_dof,
             self.saddle_physics,
-        )
-        .is_ok();
+        );
+        let block_built = block.is_ok();
         if self.tier(
             "LinearSolverChain(warm): GMRES+BlockDiag",
             matrix,
             rhs,
             x,
             restart,
-            BlockDiagonalPreconditioner::with_physics(
-                matrix,
-                n_velocity_dof,
-                n_pressure_dof,
-                self.saddle_physics,
-            ),
+            block,
             reset,
         ) {
             return true;
