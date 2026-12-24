@@ -4,6 +4,21 @@ All notable changes to Athena are documented in this file.
 
 ## Unreleased
 
+## athena-core 0.8.0, athena-leto, athena-hephaestus and athena-krylov 0.9.0 - 2026-12-24
+
+### Breaking
+
+- [minor] athena-core 0.8.0 and athena-leto, athena-hephaestus and
+  athena-krylov 0.9.0 adopt Aequitas 0.14.0, Leto 0.56.0, Leto Ops 0.57.0,
+  Hephaestus Core 0.44.0 and Hephaestus WGPU 0.42.0. The public tolerances of
+  athena-core and the operators of athena-leto expose Aequitas and Leto types,
+  so update Athena and these providers together. No Athena source changes were
+  required. The lockfile resolves Eunomia 0.13.15 and Leto Ops 0.57.2. The
+  tests use Mnemosyne Memory 0.14.0 and Mnemosyne Arena 0.11.0. A build
+  with the `accelerator` feature also resolves Aequitas 0.12.0 and Leto 0.55.2,
+  which Hephaestus still requires; no public item of athena-hephaestus carries
+  a type of either.
+
 ### Added
 
 - [minor] `Preconditioner::is_identity`, false by default and true for
