@@ -181,10 +181,10 @@ impl<T: RealField + Copy + RealScalar> SimplePreconditioner<T> {
         &self.gradient
     }
 
-    /// The momentum block's inverse diagonal.
+    /// Inverse of `diag(C − D diag(A)⁻¹ G)`.
     #[must_use]
-    pub(crate) const fn momentum_inv(&self) -> &DiagonalPreconditioner<T> {
-        &self.momentum_inv
+    pub(crate) const fn schur_diag_inv(&self) -> &Array1<T> {
+        &self.schur_diag_inv
     }
 }
 

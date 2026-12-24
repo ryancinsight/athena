@@ -467,3 +467,59 @@ fn two_velocity_components_factor_a_planar_split() {
     assert_eq!(out[0].to_bits(), 1.0_f64.to_bits());
     assert_eq!(out[1].to_bits(), 1.0_f64.to_bits());
 }
+
+/// Every velocity touches both pressures, as on any mesh.
+#[test]
+fn component_blocks_scale_the_pressure_by_the_schur_diagonal() {
+    let gradient = [[1.0, -2.0], [2.0, 1.0], [1.0, 1.0], [-1.0, 2.0]];
+    let momentum = [4.0, 4.0, 2.0, 2.0];
+    let (mut values, mut columns, mut row_ptr) = (Vec::new(), Vec::new(), vec![0_usize]);
+    for (row, (diagonal, [first, second])) in momentum.into_iter().zip(gradient).enumerate() {
+        values.extend([diagonal, first, second]);
+        columns.extend([row, 4, 5]);
+        row_ptr.push(values.len());
+    }
+    for pressure in 0..2 {
+        values.extend(gradient.map(|row| row[pressure]));
+        columns.extend(0..4);
+        row_ptr.push(values.len());
+    }
+    let matrix = CsrMatrix::<f64>::from_parts(values, columns, row_ptr, 6, 6)
+        .expect("invariant: fixture CSR structure is valid");
+    let precond = ComponentBlockPreconditioner::with_velocity_components(
+        &matrix,
+        4,
+        2,
+        VelocityComponentCount::new(2),
+    )
+    .expect("a coupled divergence and gradient are the normal case");
+    let rhs = Array1::from_shape_vec([6], vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0])
+        .expect("invariant: rhs shape");
+    let mut out = Array1::zeros([6]);
+    Preconditioner::apply(
+        &precond,
+        &LetoBackend::<f64>::default(),
+        rhs.view(),
+        out.view_mut(),
+    )
+    .expect("invariant: shapes agree");
+    // -D F^-1 G = [[-2.25, 0.5], [0.5, -3.75]].
+    let pressure = [1.0 / -2.25, 1.0 / -3.75];
+    for (index, want) in pressure.into_iter().enumerate() {
+        assert!((out[4 + index] - want).abs() <= 16.0 * f64::EPSILON);
+    }
+    for (row, (diagonal, [first, second])) in momentum.into_iter().zip(gradient).enumerate() {
+        let want = -(first * pressure[0] + second * pressure[1]) / diagonal;
+        assert!((out[row] - want).abs() <= 16.0 * f64::EPSILON, "{row}");
+    }
+}
+
+/// A pressure row that stores a zero diagonal gets its pivot in that entry.
+#[test]
+fn a_stored_zero_diagonal_is_replaced_in_place() {
+    let matrix = csr!(f64, [2.0, 1.0, 0.0], [0usize, 0, 1], [0usize, 1, 3], 2, 2);
+    let stable = super::matrix::stabilize_preconditioner_diagonal(&matrix, 1e-12)
+        .expect("a stored zero is no second entry");
+    assert_eq!(stable.nnz(), 3);
+    assert!(stable.get(1, 1).is_some_and(|value| value > 0.0));
+}

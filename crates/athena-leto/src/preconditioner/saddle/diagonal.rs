@@ -58,36 +58,6 @@ impl<T: RealField + RealScalar> DiagonalPreconditioner<T> {
     }
 }
 
-/// Build a pressure preconditioner from signed row-sum lumping of a Schur
-/// approximation. Preserving the sign is required for the indefinite saddle
-/// system; if row entries cancel, the raw diagonal supplies the signed scale.
-pub(super) fn lumped_pressure_preconditioner<T: RealField + Copy + RealScalar>(
-    matrix: &CsrMatrix<T>,
-) -> DiagonalPreconditioner<T> {
-    let rows = matrix.nrows();
-    let absence = diagonal_threshold(matrix, saddle_diagonal_tolerance());
-    let mut diag_inv = Array1::zeros([rows]);
-    for row_index in 0..rows {
-        let row_sum = matrix
-            .row(row_index)
-            .values()
-            .iter()
-            .copied()
-            .fold(<T as NumericElement>::ZERO, |sum, value| sum + value);
-        let scale = if NumericElement::abs(row_sum) > absence {
-            row_sum
-        } else {
-            get_diagonal(matrix, row_index)
-        };
-        diag_inv[row_index] = if NumericElement::abs(scale) > absence {
-            <T as NumericElement>::ONE / scale
-        } else {
-            <T as NumericElement>::ONE
-        };
-    }
-    DiagonalPreconditioner { diag_inv }
-}
-
 /// Block diagonal preconditioner for saddle-point systems
 ///
 /// ```text

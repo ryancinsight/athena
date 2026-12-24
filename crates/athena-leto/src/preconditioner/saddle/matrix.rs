@@ -54,8 +54,11 @@ where
             if regularization < absence {
                 regularization = absence;
             }
-            entries.push((row_index, regularization));
-            entries.sort_unstable_by_key(|&(column, _)| column);
+            // A diagonal that is stored but zero keeps its place.
+            match entries.binary_search_by_key(&row_index, |&(column, _)| column) {
+                Ok(at) => entries[at].1 = regularization,
+                Err(at) => entries.insert(at, (row_index, regularization)),
+            }
         }
 
         for (column, value) in entries {
