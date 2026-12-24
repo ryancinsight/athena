@@ -2,7 +2,7 @@
 
 use athena_core::{
     AbsoluteTolerance, ConvergencePolicy, Gmres, GmresWorkspace, Identity, IterationObserver,
-    IterationState, RelativeTolerance, SolveError, Termination,
+    IterationState, KrylovBackend, Preconditioner, RelativeTolerance, SolveError, Termination,
 };
 use athena_leto::{CsrOperator, Jacobi, LetoBackend};
 use eunomia::{FloatElement, RealField};
@@ -114,6 +114,103 @@ where
 fn gmres_solves_nonsymmetric_system_for_every_cpu_scalar() {
     verifies_nonsymmetric_solution::<f32>();
     verifies_nonsymmetric_solution::<f64>();
+}
+
+/// Copies like [`Identity`] without saying so, which keeps the solver on the
+/// stored preconditioned basis.
+struct UndeclaredIdentity;
+
+impl<B: KrylovBackend> Preconditioner<B> for UndeclaredIdentity {
+    fn apply(
+        &self,
+        backend: &B,
+        residual: B::View<'_>,
+        output: B::ViewMut<'_>,
+    ) -> Result<(), B::Error> {
+        backend.copy(residual, output)
+    }
+}
+
+fn verifies_identity_shares_the_arnoldi_basis<T>()
+where
+    T: RealScalar + RealField + ScratchElement + core::fmt::Debug,
+{
+    let backend = LetoBackend::<T>::default();
+    let operator =
+        CsrOperator::new(nonsymmetric_matrix::<T>()).expect("invariant: matrix is square");
+    let right_hand_side = Array1::from_shape_vec(
+        [3],
+        vec![T::from_f64(2.0), T::from_f64(-1.0), T::from_f64(4.0)],
+    )
+    .expect("invariant: vector shape is exact");
+    let bound = T::from_f64(64.0) * T::EPSILON;
+    // Restart width two forces several cycles on three unknowns.
+    let policy = ConvergencePolicy::new(
+        AbsoluteTolerance::from_residual_units(bound),
+        RelativeTolerance::from_ratio(bound),
+        40,
+    )
+    .expect("invariant: tolerance is finite and non-negative");
+    let mut full =
+        GmresWorkspace::<_, 2>::new(&backend, 3).expect("invariant: host allocation succeeds");
+    let mut lean = GmresWorkspace::<_, 2>::new_unpreconditioned(&backend, 3)
+        .expect("invariant: host allocation succeeds");
+
+    let mut stored = Array1::zeros([3]);
+    let expected = Gmres::solve_into(
+        &backend,
+        &operator,
+        &UndeclaredIdentity,
+        &right_hand_side,
+        &mut stored,
+        &mut full,
+        policy,
+    )
+    .expect("invariant: dimensions match");
+    assert!(expected.converged());
+    assert!(expected.iterations > 2, "the solve must restart");
+
+    for workspace in [&mut full, &mut lean] {
+        let mut solution = Array1::zeros([3]);
+        let report = Gmres::solve_into(
+            &backend,
+            &operator,
+            &Identity,
+            &right_hand_side,
+            &mut solution,
+            workspace,
+            policy,
+        )
+        .expect("invariant: dimensions match");
+        assert_eq!(report, expected);
+        assert_eq!(solution, stored);
+    }
+
+    let mut untouched = Array1::zeros([3]);
+    let rejected = Gmres::solve_into(
+        &backend,
+        &operator,
+        &UndeclaredIdentity,
+        &right_hand_side,
+        &mut untouched,
+        &mut lean,
+        policy,
+    );
+    assert!(matches!(
+        rejected,
+        Err(SolveError::DimensionMismatch {
+            context: "GMRES preconditioned basis",
+            expected: 3,
+            actual: 0,
+        })
+    ));
+    assert_eq!(untouched, Array1::zeros([3]));
+}
+
+#[test]
+fn identity_shares_the_arnoldi_basis_without_changing_the_solve() {
+    verifies_identity_shares_the_arnoldi_basis::<f32>();
+    verifies_identity_shares_the_arnoldi_basis::<f64>();
 }
 
 #[test]

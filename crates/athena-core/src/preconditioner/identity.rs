@@ -14,4 +14,9 @@ impl<B: KrylovBackend> Preconditioner<B> for Identity {
     ) -> Result<(), B::Error> {
         backend.copy(residual, output)
     }
+
+    #[inline]
+    fn is_identity(&self) -> bool {
+        true
+    }
 }

@@ -93,26 +93,50 @@ where
     ///
     /// Returns the first backend allocation or reduction-preparation failure.
     pub fn new(restart: usize, dimension: usize) -> Result<Self, LetoBackendError> {
-        let backend = LetoBackend::<T>::default();
+        Self::allocate(restart, dimension, true)
+    }
+
+    /// Allocate a workspace that serves only identity preconditioners.
+    ///
+    /// It omits the preconditioned basis, which is almost half of the storage.
+    /// See [`GmresWorkspace::new_unpreconditioned`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn new_unpreconditioned(
+        restart: usize,
+        dimension: usize,
+    ) -> Result<Self, LetoBackendError> {
+        Self::allocate(restart, dimension, false)
+    }
+
+    fn allocate(
+        restart: usize,
+        dimension: usize,
+        preconditioned: bool,
+    ) -> Result<Self, LetoBackendError> {
+        fn rung<T, const RESTART: usize>(
+            dimension: usize,
+            preconditioned: bool,
+        ) -> Result<GmresWorkspace<LetoBackend<T>, RESTART>, LetoBackendError>
+        where
+            T: RealScalar + RealField,
+        {
+            let backend = LetoBackend::<T>::default();
+            if preconditioned {
+                GmresWorkspace::new(&backend, dimension)
+            } else {
+                GmresWorkspace::new_unpreconditioned(&backend, dimension)
+            }
+        }
         let inner = match RestartWidth::covering(restart) {
-            RestartWidth::W8 => {
-                GmresWorkspace::<LetoBackend<T>, 8>::new(&backend, dimension).map(Ladder::W8)
-            }
-            RestartWidth::W16 => {
-                GmresWorkspace::<LetoBackend<T>, 16>::new(&backend, dimension).map(Ladder::W16)
-            }
-            RestartWidth::W32 => {
-                GmresWorkspace::<LetoBackend<T>, 32>::new(&backend, dimension).map(Ladder::W32)
-            }
-            RestartWidth::W64 => {
-                GmresWorkspace::<LetoBackend<T>, 64>::new(&backend, dimension).map(Ladder::W64)
-            }
-            RestartWidth::W128 => {
-                GmresWorkspace::<LetoBackend<T>, 128>::new(&backend, dimension).map(Ladder::W128)
-            }
-            RestartWidth::W256 => {
-                GmresWorkspace::<LetoBackend<T>, 256>::new(&backend, dimension).map(Ladder::W256)
-            }
+            RestartWidth::W8 => rung::<T, 8>(dimension, preconditioned).map(Ladder::W8),
+            RestartWidth::W16 => rung::<T, 16>(dimension, preconditioned).map(Ladder::W16),
+            RestartWidth::W32 => rung::<T, 32>(dimension, preconditioned).map(Ladder::W32),
+            RestartWidth::W64 => rung::<T, 64>(dimension, preconditioned).map(Ladder::W64),
+            RestartWidth::W128 => rung::<T, 128>(dimension, preconditioned).map(Ladder::W128),
+            RestartWidth::W256 => rung::<T, 256>(dimension, preconditioned).map(Ladder::W256),
         }?;
         Ok(Self { inner, dimension })
     }
@@ -315,10 +339,14 @@ mod tests {
                 20,
             )
             .expect("invariant: derived tolerance and budget are valid");
-            let mut workspace =
+            let mut full =
                 KrylovWorkspace::new(30, 2).expect("invariant: small workspace allocates");
+            let mut lean = KrylovWorkspace::new_unpreconditioned(30, 2)
+                .expect("invariant: small workspace allocates");
 
-            for _ in 0..2 {
+            for pass in 0..4 {
+                // Each workspace serves two solves.
+                let workspace = if pass < 2 { &mut full } else { &mut lean };
                 let mut solution = Array1::from_elem([2], <$t as NumericElement>::ZERO);
                 let report = workspace
                     .solve(

@@ -8,7 +8,7 @@ use crate::{
     Preconditioner, SolveError, SolveReport, Termination, residual_noise_floor,
 };
 
-use super::super::dimension::validate_dimensions;
+use super::super::dimension::{validate_dimension, validate_dimensions};
 use super::super::rotation::{ScalarFailure, givens};
 use super::GmresWorkspace;
 use super::cycle::{ArnoldiOutcome, CycleOutcome, CycleProgress, GmresState, Stage};
@@ -28,6 +28,23 @@ where
     pub(super) workspace: &'a mut GmresWorkspace<B, RESTART>,
     pub(super) policy: ConvergencePolicy<B::Scalar>,
     pub(super) observer: &'a mut Obs,
+}
+
+/// The preconditioned directions `zⱼ = M⁻¹·vⱼ`: the Arnoldi basis itself when
+/// the preconditioner is the identity.
+fn directions<'w, B, P>(
+    preconditioner: &P,
+    basis: &'w B::VectorBlock,
+    preconditioned_basis: Option<&'w B::VectorBlock>,
+) -> &'w B::VectorBlock
+where
+    B: KrylovBackend,
+    P: Preconditioner<B>,
+{
+    match preconditioned_basis {
+        Some(directions) if !preconditioner.is_identity() => directions,
+        _ => basis,
+    }
 }
 
 impl<B, O, P, Obs, const RESTART: usize> Execution<'_, B, O, P, Obs, RESTART>
@@ -51,7 +68,12 @@ where
                 self.backend.vector_len(self.solution),
             ),
             ("GMRES workspace", dimension, self.workspace.len()),
-        ])
+        ])?;
+        if self.preconditioner.is_identity() || self.workspace.preconditioned_basis.is_some() {
+            Ok(())
+        } else {
+            validate_dimension("GMRES preconditioned basis", dimension, 0)
+        }
     }
 
     pub(super) fn initialize(
@@ -245,20 +267,27 @@ where
         column: usize,
         state: &mut GmresState<B::Scalar>,
     ) -> ExecutionResult<B, ArnoldiOutcome> {
-        self.preconditioner
-            .apply(
-                self.backend,
-                self.backend.block_view(&self.workspace.basis, column),
-                self.backend
-                    .block_view_mut(&mut self.workspace.preconditioned_basis, column),
-            )
-            .map_err(SolveError::Backend)?;
+        if let Some(directions) = &mut self.workspace.preconditioned_basis
+            && !self.preconditioner.is_identity()
+        {
+            self.preconditioner
+                .apply(
+                    self.backend,
+                    self.backend.block_view(&self.workspace.basis, column),
+                    self.backend.block_view_mut(directions, column),
+                )
+                .map_err(SolveError::Backend)?;
+        }
         state.preconditioner_applications += 1;
+        let directions = directions::<B, P>(
+            self.preconditioner,
+            &self.workspace.basis,
+            self.workspace.preconditioned_basis.as_ref(),
+        );
         self.operator
             .apply(
                 self.backend,
-                self.backend
-                    .block_view(&self.workspace.preconditioned_basis, column),
+                self.backend.block_view(directions, column),
                 self.backend.view_mut(&mut self.workspace.work),
             )
             .map_err(SolveError::Backend)?;
@@ -395,12 +424,16 @@ where
         ) {
             return Ok(Some(failure));
         }
+        let directions = directions::<B, P>(
+            self.preconditioner,
+            &self.workspace.basis,
+            self.workspace.preconditioned_basis.as_ref(),
+        );
         for index in 0..count {
             self.backend
                 .axpy(
                     self.backend.view_mut(self.solution),
-                    self.backend
-                        .block_view(&self.workspace.preconditioned_basis, index),
+                    self.backend.block_view(directions, index),
                     self.workspace.coefficients[index],
                 )
                 .map_err(SolveError::Backend)?;

@@ -16,4 +16,13 @@ pub trait Preconditioner<B: KrylovBackend> {
         residual: B::View<'_>,
         output: B::ViewMut<'_>,
     ) -> Result<(), B::Error>;
+
+    /// Return whether [`apply`](Self::apply) only copies its input.
+    ///
+    /// Solvers may then read the input in place and leave `apply` uncalled.
+    /// The answer must not change during a solve.
+    #[inline]
+    fn is_identity(&self) -> bool {
+        false
+    }
 }

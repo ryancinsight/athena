@@ -21,7 +21,9 @@ pub struct GmresWorkspace<B: KrylovBackend, const RESTART: usize> {
     pub(super) residual: B::Vector,
     pub(super) work: B::Vector,
     pub(super) basis: B::VectorBlock,
-    pub(super) preconditioned_basis: B::VectorBlock,
+    /// Absent from a workspace for unpreconditioned solves, whose
+    /// preconditioned directions are the Arnoldi basis itself.
+    pub(super) preconditioned_basis: Option<B::VectorBlock>,
     pub(super) residual_norm: B::PreparedNorm,
     pub(super) work_norm: B::PreparedNorm,
     pub(super) work_basis_dot: Vec<B::PreparedDot>,
@@ -51,6 +53,27 @@ impl<B: KrylovBackend, const RESTART: usize> GmresWorkspace<B, RESTART> {
     /// Panics during monomorphization when `RESTART` is zero, or when its
     /// scalar workspace size cannot fit in `usize`.
     pub fn new(backend: &B, len: usize) -> Result<Self, B::Error> {
+        let mut workspace = Self::new_unpreconditioned(backend, len)?;
+        workspace.preconditioned_basis = Some(backend.allocate_block(RESTART, len)?);
+        Ok(workspace)
+    }
+
+    /// Allocate a workspace for unpreconditioned solves of `len` unknowns.
+    ///
+    /// It holds `RESTART + 3` vectors where [`new`](Self::new) holds
+    /// `2·RESTART + 3`. It serves only preconditioners whose
+    /// [`Preconditioner::is_identity`](crate::Preconditioner::is_identity) is
+    /// true, such as [`Identity`](crate::Identity). A solve with any other
+    /// returns [`SolveError::DimensionMismatch`](crate::SolveError).
+    ///
+    /// # Errors
+    ///
+    /// As [`new`](Self::new).
+    ///
+    /// # Panics
+    ///
+    /// As [`new`](Self::new).
+    pub fn new_unpreconditioned(backend: &B, len: usize) -> Result<Self, B::Error> {
         let () = Self::VALID_RESTART;
         let basis_len = RESTART
             .checked_add(1)
@@ -60,7 +83,6 @@ impl<B: KrylovBackend, const RESTART: usize> GmresWorkspace<B, RESTART> {
             .expect("invariant: GMRES scalar workspace size fits usize");
 
         let basis = backend.allocate_block(basis_len, len)?;
-        let preconditioned_basis = backend.allocate_block(RESTART, len)?;
         let residual = backend.allocate(len)?;
         let work = backend.allocate(len)?;
         let residual_norm = backend.prepare_norm_l2(backend.view(&residual))?;
@@ -75,7 +97,7 @@ impl<B: KrylovBackend, const RESTART: usize> GmresWorkspace<B, RESTART> {
             residual,
             work,
             basis,
-            preconditioned_basis,
+            preconditioned_basis: None,
             residual_norm,
             work_norm,
             work_basis_dot,
