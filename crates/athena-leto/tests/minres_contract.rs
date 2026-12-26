@@ -19,6 +19,8 @@ use leto_ops::{CsrMatrix, RealScalar};
 mod norm_scaling;
 #[path = "common/nullspace_guess.rs"]
 mod nullspace_guess;
+#[path = "minres_contract/singular_inconsistent.rs"]
+mod singular_inconsistent;
 #[path = "minres_contract/true_residual.rs"]
 mod true_residual;
 #[path = "minres_contract/workspace_reuse.rs"]
