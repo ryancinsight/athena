@@ -27,6 +27,13 @@ pub(super) struct MinresState<T> {
     /// estimate is above the threshold, and the recomputed `‖b − A x‖` from
     /// the first step whose estimate meets it.
     last_residual: T,
+    /// Whether `last_residual` is a recomputed `‖b − A x‖` rather than the
+    /// recurrence estimate. The seed residual is recomputed, so this starts
+    /// set; a step clears it when it stores the estimate and the
+    /// candidate-convergence recompute sets it again. The budget and
+    /// closed-space exits recompute once when it is clear, so a terminal
+    /// report on those exits never carries the estimate.
+    last_residual_verified: bool,
     /// `βⱼ`: the Lanczos coefficient connecting `vⱼ₋₁` and `vⱼ`; produced by
     /// the previous step, consumed as the new tridiagonal column's
     /// subdiagonal.
@@ -175,6 +182,7 @@ where
             initial_residual,
             threshold,
             last_residual: initial_residual,
+            last_residual_verified: true,
             beta: initial_residual,
             phi_bar: initial_residual,
             cosine_1: <B::Scalar as NumericElement>::ONE,
@@ -194,6 +202,17 @@ where
             match self.step(&mut state)? {
                 Step::Continue => {}
                 Step::Complete(report) => return Ok(report),
+            }
+        }
+        // The budget ended without a candidate convergence certifying the
+        // last estimate: recompute once so the report carries the true
+        // residual of the returned iterate, not the estimate the recurrence
+        // drifted to.
+        if !state.last_residual_verified {
+            state.operator_applications += 1;
+            state.last_residual = self.residual_norm()?;
+            if !state.last_residual.is_finite() {
+                return Ok(state.report(Termination::NonFinite));
             }
         }
         Ok(state.report(Termination::MaxIterations))
@@ -262,6 +281,7 @@ where
         state.phi_bar = phi_bar_next;
         let estimate = phi_bar_next.abs();
         state.last_residual = estimate;
+        state.last_residual_verified = false;
         if !estimate.is_finite() {
             return Ok(Step::Complete(state.report(Termination::NonFinite)));
         }
@@ -274,6 +294,7 @@ where
             if !state.last_residual.is_finite() {
                 return Ok(Step::Complete(state.report(Termination::NonFinite)));
             }
+            state.last_residual_verified = true;
         }
         if self.policy.should_check(state.iterations) {
             self.observer.observe(IterationState::new(
@@ -287,11 +308,26 @@ where
         }
         if beta_next == <B::Scalar as NumericElement>::ZERO {
             // The Krylov space closed on an invariant subspace, so the
-            // recurrence cannot continue, and the recomputed residual is
-            // still above policy. In exact arithmetic the iterate solves the
-            // system exactly on that space; on a consistent system the policy
-            // lies below the accuracy that rounding leaves. The run reports
-            // that the recurrence ended, not that the budget did.
+            // recurrence cannot continue. When this step left only the
+            // estimate (it never gated a recompute), recompute once: the
+            // report carries the true residual, and a true residual that
+            // meets the policy is a convergence the estimate overstated.
+            if !state.last_residual_verified {
+                state.operator_applications += 1;
+                state.last_residual = self.residual_norm()?;
+                if !state.last_residual.is_finite() {
+                    return Ok(Step::Complete(state.report(Termination::NonFinite)));
+                }
+                state.last_residual_verified = true;
+                if state.last_residual <= state.threshold {
+                    return Ok(Step::Complete(state.report(Termination::Converged)));
+                }
+            }
+            // The recomputed residual is still above policy. In exact
+            // arithmetic the iterate solves the system exactly on that
+            // space; on a consistent system the policy lies below the
+            // accuracy that rounding leaves. The run reports that the
+            // recurrence ended, not that the budget did.
             return Ok(Step::Complete(state.report(Termination::Breakdown)));
         }
         Ok(Step::Continue)
