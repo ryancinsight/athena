@@ -39,7 +39,10 @@ use crate::SolveError;
 /// recomputed norm meets the threshold. When it does not, the run continues:
 /// a later step can still meet the threshold, and a budget that ends first
 /// reports [`crate::Termination::MaxIterations`] with the last recomputed
-/// norm, as [`crate::Chebyshev`] does. The run reports
+/// norm, as [`crate::Chebyshev`] does. A budget or closed-space exit whose
+/// last step never gated a recompute recomputes once at the exit, so those
+/// reports carry a recomputed norm too, never the bare estimate. The run
+/// reports
 /// [`crate::Termination::Breakdown`] when the recurrence loses rank before the
 /// policy is met — a zero next Lanczos coefficient, or a zero QR diagonal. A
 /// zero Lanczos coefficient closes the Krylov space, so the run ends there
