@@ -30,7 +30,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 eunomia = { version = "0.13.6", default-features = false }
 leto = { version = "0.56.0", default-features = false, features = ["std"] }
-leto-ops = { version = "0.57.0", default-features = false, features = ["std"] }
+leto-ops = { version = "0.60.0", default-features = false, features = ["std"] }
 hephaestus-core = { version = "0.44.0", default-features = false }
 hephaestus-wgpu = { version = "0.42.0", default-features = false, features = ["sparse"] }
 bytemuck = { version = "1.25", features = ["derive"] }
