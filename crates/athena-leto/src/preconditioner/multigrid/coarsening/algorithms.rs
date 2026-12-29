@@ -7,7 +7,8 @@ use super::super::scalars::{count_to_scalar, ratio_of_counts};
 use super::CoarseningResult;
 use eunomia::{FloatElement, NumericElement, RealField};
 use leto::Result;
-use leto_ops::{CsrMatrix, RealScalar, Xorshift64};
+use leto_ops::{CsrMatrix, RealScalar};
+use tyche_core::{Counter, Seed, SplitMix64, UserDomain};
 
 /// Ruge-Stüben coarsening algorithm
 ///
@@ -318,10 +319,15 @@ pub fn pmis_coarsening<T: RealField + Copy + FloatElement + RealScalar>(
     let mut status = vec![0; n];
 
     // A fixed seed makes a given matrix coarsen identically on every run
-    // (the stack's deterministic-execution preference); Xorshift64 provides
-    // the uniform [0, 1) stream `rand::thread_rng` produced.
-    let mut rng = Xorshift64::new(0x5DEE_CE66_D15E_A5E5);
-    let priorities: Vec<f64> = (0..n).map(|_| rng.next_unit_f64()).collect();
+    // (the stack's deterministic-execution preference); `tyche-core`'s
+    // counter-based SplitMix64 stream provides uniform [0, 1) priorities
+    // independent of call order.
+    let seed = Seed::new(0x5DEE_CE66_D15E_A5E5);
+    let priorities: Vec<f64> = (0..n)
+        .map(|i| {
+            Counter::<UserDomain<0x4154_4845_4E41_4D47>, SplitMix64>::unit::<f64>(seed, i as u64, 0)
+        })
+        .collect();
 
     let mut sorted_indices: Vec<usize> = (0..n).collect();
     sorted_indices.sort_by(|&a, &b| priorities[b].total_cmp(&priorities[a]));
