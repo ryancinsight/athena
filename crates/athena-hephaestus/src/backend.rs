@@ -1,7 +1,6 @@
 use core::marker::PhantomData;
 
 use athena_core::KrylovBackend;
-use bytemuck::Pod;
 use eunomia::RealField;
 use hephaestus_core::{ComputeDevice, DenseVectorOps, DeviceBuffer, HephaestusError, Result};
 
@@ -39,7 +38,7 @@ impl<D, V, T> HephaestusBackend<D, V, T>
 where
     D: ComputeDevice + 'static,
     V: DenseVectorOps<D, T> + 'static,
-    T: RealField + Pod + eunomia::Pod,
+    T: RealField + eunomia::Pod,
 {
     /// Pair a device with vector operations prepared against it.
     ///
@@ -69,7 +68,7 @@ impl<D, V, T> KrylovBackend for HephaestusBackend<D, V, T>
 where
     D: ComputeDevice + 'static,
     V: DenseVectorOps<D, T> + 'static,
-    T: RealField + Pod + eunomia::Pod,
+    T: RealField + eunomia::Pod,
 {
     type Scalar = T;
     type Error = HephaestusError;
