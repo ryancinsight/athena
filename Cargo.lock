@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "athena-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "aequitas 0.14.0",
  "eunomia",
@@ -142,10 +142,9 @@ dependencies = [
 
 [[package]]
 name = "athena-hephaestus"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "athena-core",
- "bytemuck",
  "eunomia",
  "hephaestus-core",
  "hephaestus-wgpu",
@@ -154,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "athena-krylov"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "athena-core",
  "athena-hephaestus",
@@ -169,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "athena-leto"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "aequitas 0.14.0",
  "athena-core",
@@ -470,9 +469,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "eunomia"
-version = "0.13.17"
+version = "0.13.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "007182c12437180916156935d46aaa1dbc67aa6335a4e5f7545ccf62495108b4"
+checksum = "66b927aee7e1ebe3a99fe9de2bce11520de8fe940a06a486f8f7331e01534608"
 dependencies = [
  "bytemuck",
  "eunomia-derive",

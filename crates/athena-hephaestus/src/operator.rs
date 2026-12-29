@@ -1,5 +1,4 @@
 use athena_core::{KrylovBackend, LinearOperator};
-use bytemuck::Pod;
 use eunomia::RealField;
 use hephaestus_core::{ComputeDevice, DenseVectorOps, HephaestusError, Result, SparseOperatorOps};
 
@@ -47,7 +46,7 @@ impl<S, M> CsrOperator<S, M> {
     ) -> Result<Self>
     where
         D: ComputeDevice,
-        T: Pod + eunomia::Pod,
+        T: eunomia::Pod,
         S: SparseOperatorOps<D, T, Matrix = M>,
     {
         if rows != columns {
@@ -69,7 +68,7 @@ where
     D: ComputeDevice + 'static,
     V: DenseVectorOps<D, T> + 'static,
     S: SparseOperatorOps<D, T, Matrix = M>,
-    T: RealField + Pod + eunomia::Pod,
+    T: RealField + eunomia::Pod,
 {
     fn dimension(&self) -> usize {
         self.dimension
