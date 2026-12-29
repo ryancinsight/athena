@@ -77,6 +77,15 @@ fn precision<T: RealField>() -> i32 {
 
 /// The exponent of the smallest positive subnormal of `T`, `emin - p`.
 fn smallest_exponent<T: RealField>() -> i32 {
+    // IEEE formats have known subnormal exponents. Retain the dynamic
+    // probe for other scalar types and when subnormals flush to zero.
+    let ty = core::any::TypeId::of::<T>();
+    if ty == core::any::TypeId::of::<f64>() && T::ONE.scale_binary(-1074) != T::ZERO {
+        return -1074;
+    }
+    if ty == core::any::TypeId::of::<f32>() && T::ONE.scale_binary(-149) != T::ZERO {
+        return -149;
+    }
     boundary(|k| T::ONE.scale_binary(k) != T::ZERO, 0, -PROBE_LIMIT)
 }
 
