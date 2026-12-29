@@ -16,6 +16,7 @@ eunomia.workspace = true
 leto.workspace = true
 leto-ops.workspace = true
 tracing.workspace = true
+tyche-core.workspace = true
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
