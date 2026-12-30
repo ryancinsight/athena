@@ -132,18 +132,18 @@ dependencies = [
 
 [[package]]
 name = "athena-hephaestus"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "athena-core",
  "eunomia",
  "hephaestus-core",
  "hephaestus-wgpu",
- "leto-ops",
+ "leto-ops 0.64.0",
 ]
 
 [[package]]
 name = "athena-krylov"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "athena-core",
  "athena-hephaestus",
@@ -152,19 +152,19 @@ dependencies = [
  "eunomia",
  "hephaestus-core",
  "hephaestus-wgpu",
- "leto",
- "leto-ops",
+ "leto 0.59.0",
+ "leto-ops 0.64.0",
 ]
 
 [[package]]
 name = "athena-leto"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "aequitas",
  "athena-core",
  "eunomia",
- "leto",
- "leto-ops",
+ "leto 0.59.0",
+ "leto-ops 0.64.0",
  "mnemosyne-arena 0.13.0",
  "mnemosyne-memory 0.16.0",
  "tracing",
@@ -586,7 +586,7 @@ checksum = "fae4a3719942b125efb59fd5929fb611dba087e97beb6fbd8186e098d15c5671"
 dependencies = [
  "aequitas",
  "eunomia",
- "leto",
+ "leto 0.58.0",
  "themis-topology",
  "thiserror",
 ]
@@ -600,8 +600,8 @@ dependencies = [
  "aequitas",
  "eunomia",
  "hephaestus-core",
- "leto",
- "leto-ops",
+ "leto 0.58.0",
+ "leto-ops 0.63.0",
  "moirai-executor",
  "moirai-sync",
  "smallvec",
@@ -732,6 +732,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "leto"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8f8fc16574c0515e28fd654a60912fe38cdbd5346e8accb002903eb7d53fd38"
+dependencies = [
+ "aequitas",
+ "eunomia",
+ "mnemosyne-memory 0.16.0",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "leto-ops"
 version = "0.63.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -740,9 +753,23 @@ dependencies = [
  "aequitas",
  "eunomia",
  "hermes-simd",
- "leto",
+ "leto 0.58.0",
  "serde",
  "themis-topology",
+ "thiserror",
+]
+
+[[package]]
+name = "leto-ops"
+version = "0.64.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a723651d712d1b985f6ee0104c48a5c1d1beb3b9fc70449daaf31f849d60ee1"
+dependencies = [
+ "aequitas",
+ "eunomia",
+ "hermes-simd",
+ "leto 0.59.0",
+ "serde",
  "thiserror",
 ]
 
