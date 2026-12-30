@@ -2,7 +2,8 @@
 //!
 //! # Algorithm — Tiered Linear Solver Fallback
 //!
-//! Attempts solvers in priority order; returns the first successful solution.
+//! Small systems require direct success. Only systems outside the direct
+//! threshold enter the iterative ladder, where the first success wins.
 //! Saddle-point systems from mixed FEM (Taylor-Hood P2-P1) are non-SPD; the
 //! best preconditioner depends on problem size and conditioning.
 //!

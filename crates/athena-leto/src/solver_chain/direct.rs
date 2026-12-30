@@ -1,85 +1,50 @@
-//! The chain's exact direct tier: sparse LU with a small-system dense retry.
+//! Direct solves. Leto owns dispatch and retries only a required pivot.
 
+use super::state::LinearSolverChain;
 use crate::LetoBackendError;
 use eunomia::{FloatElement, NumericElement, RealField};
-use leto::Array1;
-use leto_ops::{CsrMatrix, RealScalar, SparseLuSolver, solve_csr_via_dense_lu};
+use leto::{Array1, LetoError};
+use leto_ops::{CsrMatrix, RealScalar, SparseLuSolver};
 use std::fmt::Debug;
 
-/// Dense-LU retry ceiling for the direct tier.
-///
-/// The dense path costs `O(n³)` work; at 1024 unknowns that is ~10⁹ fused
-/// multiply-adds at `f64` — the order of a few failed sparse attempts — so
-/// a small system whose sparse factorisation failed still gets its preferred
-/// exact solve instead of falling to the iterative tiers.
-const DENSE_RETRY_CEILING: usize = 1024;
-
-/// Solve exactly with the atlas-native sparse LU, retrying small systems
-/// through the dense bridge.
-///
-/// The retry is the chain's user-intent safety net, not a duplicate of the
-/// sparse solver's internal dense dispatch (ADR 0031): it catches the
-/// orthogonal case where the sparse path refuses or fails and the system is
-/// small enough that the dense bridge's exact solve is still the cheapest
-/// correct answer. Both paths verify the returned solution is finite.
-///
-/// # Errors
-///
-/// Propagates the sparse or dense failure when both paths fail, and
-/// [`LetoBackendError::Leto`] naming the non-finite entry when a returned
-/// solution carries one.
-pub(super) fn solve_direct_with_dense_retry<T>(
-    matrix: &CsrMatrix<T>,
-    rhs: &Array1<T>,
-    max_size: usize,
-) -> Result<Array1<T>, LetoBackendError>
-where
-    T: RealField + Copy + FloatElement + RealScalar + Debug,
-{
-    let direct = SparseLuSolver {
-        max_size,
-        ..Default::default()
-    };
-    match direct.solve_view(matrix, &rhs.view()) {
-        Ok(solution) => {
-            ensure_finite_solution(&solution)?;
-            Ok(solution)
-        }
-        Err(sparse_error) => {
-            if matrix.nrows() <= DENSE_RETRY_CEILING {
-                tracing::warn!(
-                    size = matrix.nrows(),
-                    "LinearSolverChain: sparse LU failed ({sparse_error}); retrying dense"
-                );
-                let dense = solve_csr_via_dense_lu(matrix, rhs).map_err(|dense_error| {
-                    LetoBackendError::Leto(leto::LetoError::InvalidInput(format!(
-                        "direct solve failed: sparse: {sparse_error}; dense: {dense_error}"
-                    )))
-                })?;
-                ensure_finite_solution(&dense)?;
-                return Ok(dense);
+impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<T> {
+    /// Require direct factorization, including for a zero right-hand side.
+    ///
+    /// The configured direct threshold is exclusive, as in [`Self::solve`].
+    /// Use this entry point when skipping factorization is unacceptable.
+    /// Leto can switch to pivoted dense LU for a required row exchange.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LetoBackendError::Leto`] with [`LetoError::SingularMatrix`]
+    /// on a rejected pivot. Size, input and numerical failures propagate
+    /// separately. Never falls through to an iterative solution.
+    pub fn solve_direct(
+        &self,
+        matrix: &CsrMatrix<T>,
+        rhs: &Array1<T>,
+    ) -> Result<Array1<T>, LetoBackendError> {
+        if matrix.nrows() >= self.direct_threshold {
+            return Err(LetoError::StorageError {
+                reason: "system reaches the exclusive direct threshold".into(),
             }
-            Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
-                format!("direct solve failed: {sparse_error}"),
-            )))
+            .into());
         }
-    }
-}
-
-/// Reject a direct-solve result carrying a non-finite entry.
-///
-/// # Errors
-///
-/// Returns [`LetoBackendError::Leto`] naming the offending index.
-pub(super) fn ensure_finite_solution<T: RealField + Copy + FloatElement>(
-    solution: &Array1<T>,
-) -> Result<(), LetoBackendError> {
-    for (index, value) in solution.iter().enumerate() {
-        if !NumericElement::to_f64(*value).is_finite() {
-            return Err(LetoBackendError::Leto(leto::LetoError::InvalidInput(
-                format!("direct solve entry {index} is not finite"),
-            )));
+        let solver = SparseLuSolver {
+            max_size: self.direct_threshold,
+            // Preserve the default f64 cutoff and account for f32 rounding.
+            pivot_tolerance: 1e-12_f64.max(NumericElement::to_f64(<T as RealField>::EPSILON)),
+            ..Default::default()
+        };
+        let solution = solver.solve_view(matrix, &rhs.view())?;
+        for (index, value) in solution.iter().enumerate() {
+            if !NumericElement::to_f64(*value).is_finite() {
+                return Err(LetoError::NumericalBreakdown(format!(
+                    "non-finite direct solution at index {index}"
+                ))
+                .into());
+            }
         }
+        Ok(solution)
     }
-    Ok(())
 }

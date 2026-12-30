@@ -28,13 +28,12 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
     ) -> Result<Array1<T>, LetoBackendError> {
         let n_total_dof = rhs.shape()[0];
         let n_pressure_dof = n_total_dof.saturating_sub(n_velocity_dof);
+        if matrix.nrows() < self.direct_threshold {
+            return self.solve_direct(matrix, rhs);
+        }
         let mut x = initial_guess
             .cloned()
             .unwrap_or_else(|| Array1::zeros([n_total_dof]));
-
-        if self.direct_tier(matrix, rhs, &mut x, "LinearSolverChain(warm)") {
-            return Ok(x);
-        }
 
         let restart = std::cmp::min(self.krylov_restart, n_total_dof.max(1));
         let reset = |x: &mut Array1<T>| match initial_guess {

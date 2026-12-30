@@ -39,11 +39,18 @@ The CPU backend ships these preconditioners: `Jacobi`, `IncompleteLu`,
 `SuccessiveOverRelaxation`, `AlgebraicMultigrid` with its smoother, coarsening,
 interpolation and restriction components, and the saddle-point
 `BlockDiagonalPreconditioner`, `ComponentBlockPreconditioner` and
-`SimplePreconditioner`. `LinearSolverChain::solve` tries a direct sparse LU for
-systems of fewer than `direct_threshold` unknowns (default 2,048); GMRES under
-the component-block, SIMPLE, multigrid and block-diagonal preconditioners;
-unpreconditioned GMRES, only when the block-diagonal preconditioner could not
-be built; GMRES under incomplete LU; and unpreconditioned `BiCgStab`.
+`SimplePreconditioner`. Below `direct_threshold` (default 2,048 unknowns),
+both cold and warm solves require Leto LU even for a zero load. A rejected
+pivot returns `LetoBackendError::Leto(LetoError::SingularMatrix { column })`.
+The column is a zero-based factorization step. A failed factorization ends
+the solve. Call `solve_direct` to require factorization explicitly. It returns
+a size error at or above the threshold.
+
+At or above the threshold, `LinearSolverChain::solve` instead tries GMRES
+with the component-block, SIMPLE, multigrid and block-diagonal preconditioners.
+It tries unpreconditioned GMRES only if the block-diagonal preconditioner
+could not be built, followed by GMRES under incomplete LU and unpreconditioned
+`BiCgStab`.
 `solve_with_guess_state` starts from the caller's optional guess (from zeros
 when it is `None`), tries GMRES under SOR before a cached multigrid tier, and
 orders the remaining tiers differently.
@@ -175,10 +182,11 @@ calls `allocate`, `allocate_block`, `vec!`, `Vec::new`, `Vec::with_capacity`
 and `to_vec` only in the workspace constructors and the deflation module, and
 the allocation tests cover `Cg`, `Gmres` and `BiCgStab`. `DeflatedCg::solve_into`
 allocates on every solve (see the table), and so does `LinearSolverChain`: each
-solve builds the solution vector, and `solve_with_guess_state` clones a given
-guess into it. A solve the direct tier ends runs one sparse LU solve, with a
-dense retry for small systems, and builds no iterative-tier preconditioner or
-workspace. Otherwise each iterative tier a solve attempts constructs its
+solve returns an owned solution. Leto chooses dense LU for small or dense
+systems and retries sparse LU with pivoted dense LU only when a row exchange
+is required. This path skips the guess copy, iterative preconditioners and
+iterative workspaces. On the iterative path, `solve_with_guess_state` copies
+the supplied guess and each attempted tier constructs its
 preconditioner (the unpreconditioned and `BiCgStab` tiers use `Identity` and
 build none) and, once that succeeds, a workspace.
 GMRES stores exactly `RESTART + 1` Arnoldi vectors, `RESTART` preconditioned

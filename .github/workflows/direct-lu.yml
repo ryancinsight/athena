@@ -1,0 +1,56 @@
+name: Direct LU qualification
+on:
+  pull_request:
+    paths:
+      - 'crates/athena-leto/src/solver_chain/**'
+      - 'crates/athena-leto/tests/direct_contract.rs'
+      - 'scripts/direct_lu/**'
+      - '.github/workflows/direct-lu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  direct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      CARGO_INCREMENTAL: 0
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: baseline
+          ref: 61f2da2ec67a1836438551407ebd448c2941c7b7
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - name: Build paired release executables
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/lu-target"
+          for tree in baseline current; do
+            examples="$tree/crates/athena-leto/examples"
+            mkdir -p "$examples"
+            cp current/scripts/direct_lu/cost.rs "$examples/direct_cost.rs"
+            cargo build --locked --release --manifest-path "$tree/Cargo.toml" -p athena-leto --example direct_cost
+            cp "$CARGO_TARGET_DIR/release/examples/direct_cost" "$RUNNER_TEMP/$tree"
+          done
+          cp current/scripts/direct_lu/oracle.rs current/crates/athena-leto/examples/direct_oracle.rs
+          cargo build --locked --release --manifest-path current/Cargo.toml -p athena-leto --example direct_oracle
+          cargo test --locked --release --manifest-path current/Cargo.toml -p athena-leto --test direct_contract
+      - name: Check singular classifications and independent residuals
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ref"
+          "$RUNNER_TEMP/ref/bin/pip" install numpy==2.3.5 scipy==1.17.0
+          "$RUNNER_TEMP/ref/bin/python" current/scripts/direct_lu/oracle.py "$RUNNER_TEMP/lu-target/release/examples/direct_oracle"
+      - name: Compare paired runtime and heap allocations
+        run: python3 current/scripts/direct_lu/compare.py "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/current"

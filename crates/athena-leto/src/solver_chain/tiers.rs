@@ -1,6 +1,5 @@
 //! The chain's tier bodies: the ladder sequence members and the per-tier execution engine.
 
-use super::direct::solve_direct_with_dense_retry;
 use super::state::{CachedAmg, LinearSolverChain, LinearSolverState};
 use athena_core::{
     BiCgStab, BiCgStabWorkspace, Identity, LinearOperator, Preconditioner, SolveReport, Termination,
@@ -181,30 +180,6 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
             return true;
         }
         false
-    }
-
-    /// The direct sparse-LU tier, exact for systems under the threshold.
-    pub(super) fn direct_tier(
-        &self,
-        matrix: &CsrMatrix<T>,
-        rhs: &Array1<T>,
-        solution: &mut Array1<T>,
-        context: &str,
-    ) -> bool {
-        if rhs.shape()[0] >= self.direct_threshold {
-            return false;
-        }
-        match solve_direct_with_dense_retry(matrix, rhs, self.direct_threshold) {
-            Ok(x_direct) => {
-                tracing::debug!("{context}: direct LU succeeded (n={})", rhs.shape()[0]);
-                *solution = x_direct;
-                true
-            }
-            Err(error) => {
-                tracing::warn!("{context}: direct LU failed ({error}); trying iterative");
-                false
-            }
-        }
     }
 
     /// The terminal `BiCGSTAB` tier: unlike the tiers above this has nowhere to
