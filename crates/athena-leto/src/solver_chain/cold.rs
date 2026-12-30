@@ -67,8 +67,9 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
     ///
     /// # Errors
     ///
-    /// Returns [`LetoBackendError::Leto`] naming the chain when every tier
-    /// fails; each tier's own outcome is surfaced in the log.
+    /// Below the direct threshold, forwards [`Self::solve_direct`] failures
+    /// unchanged. At or above it only iterative tiers run and convergence
+    /// does not establish uniqueness. Use [`Self::solve_direct`] to require LU.
     pub fn solve(
         &self,
         matrix: &CsrMatrix<T>,
@@ -77,11 +78,10 @@ impl<T: RealField + Copy + FloatElement + RealScalar + Debug> LinearSolverChain<
     ) -> Result<Array1<T>, LetoBackendError> {
         let n_total_dof = rhs.shape()[0];
         let n_pressure_dof = n_total_dof.saturating_sub(n_velocity_dof);
-        let mut x = Array1::zeros([n_total_dof]);
-
-        if self.direct_tier(matrix, rhs, &mut x, "LinearSolverChain") {
-            return Ok(x);
+        if matrix.nrows() < self.direct_threshold {
+            return self.solve_direct(matrix, rhs);
         }
+        let mut x = Array1::zeros([n_total_dof]);
 
         let restart = std::cmp::min(self.krylov_restart, n_total_dof.max(1));
         let zero = |x: &mut Array1<T>| x.fill(<T as NumericElement>::ZERO);
